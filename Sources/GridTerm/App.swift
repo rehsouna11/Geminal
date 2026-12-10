@@ -55,6 +55,14 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     var active = false { didSet { updateBorder() } }
     var titleText: String { title.stringValue }
 
+    // Autocomplete
+    private var channel: ShellChannel?
+    private var line: ShellLine?
+    private let completionMenu = CompletionMenu()
+    private var word = ""
+    private var dismissedAt: String?   // line up to the word where Esc closed the menu
+    private var navigated = false      // arrows used, so Return picks instead of running
+
     init(directory: String, theme: Theme) {
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         wantsLayer = true
@@ -92,6 +100,8 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
 
         terminal.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         terminal.processDelegate = self
+        addSubview(completionMenu)
+        completionMenu.onPick = { [weak self] in self?.accept($0) }
         apply(theme)
 
         var env = ProcessInfo.processInfo.environment
@@ -101,6 +111,11 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
         env["LC_ALL"] = "en_US.UTF-8"
         env["LANGUAGE"] = "en"
         let shell = env["SHELL"] ?? "/bin/zsh"
+        if let channel = ShellChannel(id: id) {
+            self.channel = channel
+            channel.onMessage = { [weak self] in self?.receive($0) }
+            env.merge(ShellIntegration.environment(shell: shell, fifo: channel.path, base: env)) { $1 }
+        }
         terminal.startProcess(executable: shell, args: [], environment: env.map { "\($0.key)=\($0.value)" },
                               execName: "-" + (shell as NSString).lastPathComponent, currentDirectory: directory)
     }
@@ -140,6 +155,94 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     }
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .move }
 
+    // MARK: autocomplete
+
+    /// A message from the shell integration (see ShellIntegration).
+    func receive(_ message: String) {
+        let f = message.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
+        switch f.first {
+        case "L" where f.count >= 4:
+            line = ShellLine(buffer: f[3...].joined(separator: "\u{1f}").replacingOccurrences(of: "\u{1e}", with: "\n"),
+                             cursor: Int(f[1]) ?? 0, pwd: f[2])
+            refreshCompletions()
+        case "F" where f.count >= 2:
+            HistoryIndex.shared.add(f[1])
+            line = nil
+            hideCompletions()
+        case "I" where f.count >= 6:
+            let list = { (s: String) in s.split(separator: "\u{1e}").map(String.init) }
+            CommandIndex.shared.update(path: f[2], aliases: list(f[3]), functions: list(f[4]), builtins: list(f[5]))
+            HistoryIndex.shared.load(file: f[1])
+        default: break
+        }
+    }
+
+    func refreshCompletions() {
+        guard Autocomplete.enabled, let line, window?.firstResponder === terminal,
+              let (word, items) = CompletionEngine.suggest(line) else { return hideCompletions() }
+        let anchor = String(line.buffer.prefix(line.cursor - word.count))
+        if dismissedAt == anchor { return hideCompletions() }
+        dismissedAt = nil
+        if word != self.word { completionMenu.resetSelection(); navigated = false }
+        self.word = word
+        completionMenu.show(items, theme: theme)
+        placeMenu()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in self?.placeMenu() }   // the caret may move a frame later
+    }
+
+    func hideCompletions() {
+        completionMenu.hide()
+        navigated = false
+    }
+
+    /// Redraws after descriptions arrive.
+    func redrawCompletions() { if !completionMenu.isHidden { placeMenu(); completionMenu.needsDisplay = true } }
+
+    private func placeMenu() {
+        guard !completionMenu.isHidden else { return }
+        var size = completionMenu.preferredSize
+        size.width = min(size.width, bounds.width - 8)   // never wider than the tile
+        let caret = convert(terminal.caretFrame, from: terminal)
+        let cell = ("M" as NSString).size(withAttributes: [.font: terminal.font]).width
+        var x = caret.minX - CGFloat(word.count) * cell - 34   // names line up with the word
+        x = max(4, min(x, bounds.width - size.width - 4))
+        var y = caret.minY - 2 - size.height                    // below the cursor
+        if y < 2 { y = caret.maxY + 2 }                         // no room: above it
+        completionMenu.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    /// Keys while the completionMenu is open: ↑ ↓ move, Tab picks, Return picks after moving, Esc closes.
+    func handleKey(_ event: NSEvent) -> Bool {
+        guard !completionMenu.isHidden, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        switch event.keyCode {
+        case 125: completionMenu.move(1); navigated = true; return true
+        case 126: completionMenu.move(-1); navigated = true; return true
+        case 48: accept(completionMenu.selected); return true
+        case 36, 76:
+            if navigated { accept(completionMenu.selected); return true }
+            hideCompletions(); return false
+        case 53:
+            if let line { dismissedAt = String(line.buffer.prefix(line.cursor - word.count)) }
+            hideCompletions(); return true
+        default: return false
+        }
+    }
+
+    private func accept(_ index: Int) {
+        guard completionMenu.items.indices.contains(index) else { return }
+        let item = completionMenu.items[index]
+        terminal.send(data: CompletionEngine.keystrokes(for: item, replacing: word)[...])
+        navigated = false
+        completionMenu.resetSelection()
+        if item.replacesLine { hideCompletions() }
+        window?.makeFirstResponder(terminal)
+    }
+
+    func shutdown() {
+        channel?.close()
+        channel = nil
+    }
+
     @objc private func closeTapped() { onClose?(self) }
     @objc private func zoomTapped() { onZoom?(self) }
     @objc private func untileTapped() { onUntile?(self) }
@@ -151,7 +254,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     func sizeChanged(source: LocalProcessTerminalView, newCols: Int, newRows: Int) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     func processTerminated(source: TerminalView, exitCode: Int32?) {
-        DispatchQueue.main.async { self.onClose?(self) }
+        DispatchQueue.main.async { self.shutdown(); self.onClose?(self) }
     }
 }
 
@@ -343,8 +446,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var library = ThemeLibrary.load()
     private var theme = BuiltInThemes.all[0]
     private let themeMenu = NSMenu(title: "Theme")
+    private var keyMonitor: Any?
+    private var autocompleteItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ShellIntegration.install()
+        CommandIndex.shared.update(path: ProcessInfo.processInfo.environment["PATH"] ?? "", aliases: [], functions: [], builtins: [])
+        ManDescriptions.shared.onUpdate = { [weak self] in self?.activePane?.redrawCompletions() }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let pane = self?.activePane, pane.window?.firstResponder === pane.terminal else { return event }
+            return pane.handleKey(event) ? nil : event
+        }
         buildMenu()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -386,7 +498,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tiled = Array(sessions.prefix(inGrid))
             if let id = env["GRIDTERM_LAYOUT"] { prefs.set(id, forKey: "layout.\(inGrid)") }
             relayout(focus: tiled.first)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            if let fake = env["GRIDTERM_FAKE_LINE"] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    self.tiled.first?.receive("L\u{1f}\(fake.count)\u{1f}\(NSHomeDirectory())\u{1f}\(fake)")
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
                 let v = self.window.contentView!.superview!
                 let scale = self.window.backingScaleFactor
                 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * scale), pixelsHigh: Int(v.bounds.height * scale),
@@ -400,6 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { sessions.forEach { $0.shutdown() } }
 
     // MARK: sessions
 
@@ -413,6 +531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func markActive() {
         let current = activePane
         sessions.forEach { $0.active = $0 === current && tiled.count > 1 }
+        sessions.filter { $0 !== current }.forEach { $0.hideCompletions() }
         sidebar.reload(sessions: sessions, tiled: tiled, active: current, theme: theme)
     }
 
@@ -457,6 +576,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func close(_ pane: Pane) {
         pane.onClose = nil
+        pane.shutdown()
         pane.terminal.terminate()
         pane.removeFromSuperview()
         let wasActive = pane === activePane
@@ -577,6 +697,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func untileActive() { if let p = activePane { untile(p) } }
     @objc private func showTab(_ item: NSMenuItem) { if item.tag < sessions.count { show(sessions[item.tag]) } }
     @objc private func showAbout() { AppVersion.showAbout() }
+    @objc private func toggleAutocomplete() {
+        Autocomplete.enabled.toggle()
+        autocompleteItem?.state = Autocomplete.enabled ? .on : .off
+        if !Autocomplete.enabled { sessions.forEach { $0.hideCompletions() } }
+    }
     @objc private func toggleSidebar() {
         root.sidebarVisible.toggle()
         prefs.set(root.sidebarVisible, forKey: "sidebar")
@@ -607,6 +732,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      ("Toggle Sidebar", #selector(toggleSidebar), "\\")] {
             view.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
         }
+        view.addItem(.separator())
+        let auto = view.addItem(withTitle: "Autocomplete", action: #selector(toggleAutocomplete), keyEquivalent: ";")
+        auto.target = self
+        auto.state = Autocomplete.enabled ? .on : .off
+        autocompleteItem = auto
         view.addItem(.separator())
         let next = view.addItem(withTitle: "Next Layout", action: #selector(cycleLayout), keyEquivalent: "l")
         next.target = self; next.tag = 1
@@ -867,4 +997,12 @@ final class LayoutBar: NSView {
     }
 
     @objc private func picked(_ b: NSButton) { onPick?(options[b.tag]) }
+}
+
+/// Autocomplete on or off (View ▸ Autocomplete, ⌘;).
+enum Autocomplete {
+    static var enabled: Bool {
+        get { prefs.object(forKey: "autocomplete") as? Bool ?? true }
+        set { prefs.set(newValue, forKey: "autocomplete") }
+    }
 }

@@ -4,6 +4,9 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+- Autocomplete drop-down while typing (View ▸ Autocomplete, ⌘;): commands on the PATH with their man-page description, aliases, functions, builtins, past commands and files/folders
+- ↑ ↓ to move, Tab to pick, Return picks after moving, Esc to close
+- zsh integration loads your own dotfiles unchanged and keeps history in your usual file
 - App icon
 - 3 × 3 is the default for nine tiles; even grids are preferred
 - All layouts shown at once in the top bar (no menu), in the theme's text color

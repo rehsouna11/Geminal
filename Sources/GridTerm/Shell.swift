@@ -1,0 +1,121 @@
+import Foundation
+
+/// zsh integration. GridTerm starts zsh with its own ZDOTDIR whose startup files load the user's own
+/// files unchanged, then add hooks that report what is being typed. The user's dotfiles are never edited.
+///
+/// The shell writes to a FIFO, one message per line, fields split by \u{1f}:
+///   L cursor pwd buffer         the line being edited (newlines in it become \u{1e})
+///   F buffer                    the line was run
+///   I histfile path aliases functions builtins   (lists split by \u{1e})
+enum ShellIntegration {
+    static let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("GridTerm/zsh")
+
+    /// Writes the startup files. Called at every launch so they match this build.
+    static func install() {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (name, text) in files {
+            try? text.write(to: directory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Environment that turns the integration on for one shell.
+    static func environment(shell: String, fifo: String, base: [String: String]) -> [String: String] {
+        guard (shell as NSString).lastPathComponent == "zsh" else { return [:] }
+        return ["GRIDTERM_USER_ZDOTDIR": base["ZDOTDIR"] ?? NSHomeDirectory(),
+                "ZDOTDIR": directory.path,
+                "GRIDTERM_FIFO": fifo]
+    }
+
+    private static let files: [String: String] = [
+        ".zshenv": #"""
+        # GridTerm: load the user's .zshenv, then keep GridTerm's directory for the next startup files.
+        _gridterm_dir=$ZDOTDIR
+        ZDOTDIR=${GRIDTERM_USER_ZDOTDIR:-$HOME}
+        [[ -r $ZDOTDIR/.zshenv ]] && source $ZDOTDIR/.zshenv
+        GRIDTERM_USER_ZDOTDIR=$ZDOTDIR
+        ZDOTDIR=$_gridterm_dir
+        """#,
+        ".zprofile": #"""
+        _gridterm_dir=$ZDOTDIR; ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
+        [[ -r $ZDOTDIR/.zprofile ]] && source $ZDOTDIR/.zprofile
+        ZDOTDIR=$_gridterm_dir
+        """#,
+        ".zshrc": #"""
+        _gridterm_dir=$ZDOTDIR; ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
+        # /etc/zshrc saw GridTerm's directory; keep history in the user's usual file.
+        [[ $HISTFILE == $_gridterm_dir/* ]] && HISTFILE=$ZDOTDIR/.zsh_history
+        [[ -r $ZDOTDIR/.zshrc ]] && source $ZDOTDIR/.zshrc
+        ZDOTDIR=$_gridterm_dir
+        source $_gridterm_dir/gridterm.zsh
+        """#,
+        ".zlogin": #"""
+        ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
+        [[ -r $ZDOTDIR/.zlogin ]] && source $ZDOTDIR/.zlogin
+        unset _gridterm_dir
+        """#,
+        "gridterm.zsh": #"""
+        # GridTerm shell integration: reports the line being typed, for autocomplete.
+        [[ -o interactive && -n $GRIDTERM_FIFO && -p $GRIDTERM_FIFO ]] || return 0
+        exec {_gridterm_fd}>>$GRIDTERM_FIFO || return 0
+        typeset -g _gridterm_us=$'\x1f' _gridterm_rs=$'\x1e' _gridterm_path=
+        _gridterm_send() { print -rn -u $_gridterm_fd -- "$1"$'\n' 2>/dev/null }
+        _gridterm_line() { _gridterm_send "L$_gridterm_us$CURSOR$_gridterm_us$PWD$_gridterm_us${BUFFER//$'\n'/$_gridterm_rs}" }
+        _gridterm_finish() { _gridterm_send "F$_gridterm_us${BUFFER//$'\n'/$_gridterm_rs}" }
+        _gridterm_info() {
+          [[ $PATH == $_gridterm_path ]] && return
+          _gridterm_path=$PATH
+          local rs=$_gridterm_rs
+          _gridterm_send "I$_gridterm_us$HISTFILE$_gridterm_us$PATH$_gridterm_us${(pj:$rs:)${(k)aliases}}$_gridterm_us${(pj:$rs:)${${(k)functions}:#_*}}$_gridterm_us${(pj:$rs:)${(k)builtins}}"
+        }
+        autoload -Uz add-zle-hook-widget add-zsh-hook
+        add-zle-hook-widget line-init _gridterm_line
+        add-zle-hook-widget line-pre-redraw _gridterm_line
+        add-zle-hook-widget line-finish _gridterm_finish
+        add-zsh-hook precmd _gridterm_info
+        """#,
+    ]
+}
+
+/// The FIFO one shell writes to. GridTerm holds it open for reading and writing,
+/// so the shell never blocks on it.
+final class ShellChannel {
+    let path: String
+    var onMessage: ((String) -> Void)?
+    private var fd: Int32 = -1
+    private var source: DispatchSourceRead?
+    private var pending = Data()
+
+    init?(id: String) {
+        path = NSTemporaryDirectory() + "gridterm-\(getpid())-\(id.prefix(8)).fifo"
+        unlink(path)
+        guard mkfifo(path, 0o600) == 0 else { return nil }
+        fd = open(path, O_RDWR | O_NONBLOCK)
+        guard fd >= 0 else { unlink(path); return nil }
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        source.setEventHandler { [weak self] in self?.drain() }
+        source.resume()
+        self.source = source
+    }
+
+    private func drain() {
+        var buf = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let n = read(fd, &buf, buf.count)
+            guard n > 0 else { break }
+            pending.append(contentsOf: buf[0..<n])
+        }
+        while let nl = pending.firstIndex(of: 10) {
+            let line = pending[pending.startIndex..<nl]
+            pending.removeSubrange(pending.startIndex...nl)
+            onMessage?(String(decoding: line, as: UTF8.self))
+        }
+    }
+
+    func close() {
+        source?.cancel()
+        source = nil
+        if fd >= 0 { Darwin.close(fd); fd = -1 }
+        unlink(path)
+    }
+}
