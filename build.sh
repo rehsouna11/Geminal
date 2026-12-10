@@ -12,6 +12,7 @@ rm -f $APP/MacOS/GridTerm   # new file, so a running copy is not disturbed
 cp .build/release/GridTerm $APP/MacOS/
 cp -R .build/release/*.bundle $APP/Resources/ 2>/dev/null || true
 cp CHANGELOG.md $APP/Resources/
+cp Resources/completions.json $APP/Resources/
 cp icon/AppIcon.icns $APP/Resources/
 cat > $APP/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

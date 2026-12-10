@@ -7,6 +7,10 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 - Autocomplete drop-down while typing (View ▸ Autocomplete, ⌘;): commands on the PATH with their man-page description, aliases, functions, builtins, past commands and files/folders
 - ↑ ↓ to move, Tab to pick, Return picks after moving, Esc to close
 - zsh integration loads your own dotfiles unchanged and keeps history in your usual file
+- Subcommands and flags with descriptions for git, gh, npm, yarn, pnpm, bun, brew, docker, kubectl, swift, cargo, go, pip, ssh and more
+- Live values: git branches, remotes, tags and changed files; package.json scripts; Makefile targets; ssh hosts; installed brew packages; docker containers and images
+- Flags for any other command are read from its man page
+- Add your own command definitions in ~/.config/gridterm/completions/*.json (Theme ▸ Reload Themes reloads them)
 - App icon
 - 3 × 3 is the default for nine tiles; even grids are preferred
 - All layouts shown at once in the top bar (no menu), in the theme's text color

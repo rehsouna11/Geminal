@@ -2,8 +2,9 @@ import AppKit
 
 // MARK: - Model
 
-enum CompletionKind {
-    case command, alias, function, builtin, history, folder, file
+enum CompletionKind: Equatable {
+    case command, alias, function, builtin, history, folder, file, subcommand, option
+    case value(String)   // from a generator, e.g. "git-branches"
 
     var symbol: String {
         switch self {
@@ -14,6 +15,9 @@ enum CompletionKind {
         case .history: "clock.arrow.circlepath"
         case .folder: "folder"
         case .file: "doc"
+        case .subcommand: "chevron.right"
+        case .option: "flag"
+        case .value(let g): Generators.symbol(g)
         }
     }
 }
@@ -23,7 +27,9 @@ struct Completion {
     var display: String         // what the menu shows
     var kind: CompletionKind
     var replacesLine = false    // history entries replace the whole line
+    var note: String? = nil     // a description known up front
     var detail: String? {
+        if let note { return note }
         switch kind {
         case .command, .builtin: return ManDescriptions.shared.description(for: text)
         case .alias: return "alias"
@@ -49,6 +55,7 @@ final class CommandIndex {
     private var executables = Set<String>()
     private var shell: [String: CompletionKind] = [:]
     private var indexedPath: String?
+    var path: String { indexedPath ?? ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin" }
 
     func update(path: String, aliases: [String], functions: [String], builtins: [String]) {
         shell = [:]
@@ -92,6 +99,7 @@ final class CommandIndex {
 final class HistoryIndex {
     static let shared = HistoryIndex()
     private(set) var commandCount: [String: Int] = [:]
+    private(set) var pairCount: [String: Int] = [:]   // "git commit" → times run
     private var lineCount: [String: Int] = [:]
     private var lastUse: [String: Int] = [:]
     private var tick = 0
@@ -113,7 +121,9 @@ final class HistoryIndex {
         tick += 1
         lineCount[line, default: 0] += 1
         lastUse[line] = tick
-        if let first = line.split(separator: " ").first { commandCount[String(first), default: 0] += 1 }
+        let words = line.split(separator: " ", maxSplits: 2)
+        if let first = words.first { commandCount[String(first), default: 0] += 1 }
+        if words.count > 1 { pairCount[words[0] + " " + words[1], default: 0] += 1 }
     }
 
     /// Past lines that start with what is typed, most used first.
@@ -220,7 +230,16 @@ final class ManDescriptions {
         return out
     }
 
-    private static func read(_ path: String) -> String? {
+    /// The source of a command's man page (for its option list).
+    func pageText(_ name: String) -> String? {
+        let path = queue.sync { () -> String? in
+            if pages == nil { pages = Self.indexPages() }
+            return pages?[name]
+        }
+        return path.flatMap(Self.rawText)
+    }
+
+    private static func rawText(_ path: String) -> String? {
         var data: Data?
         if path.hasSuffix(".gz") {
             let p = Process()
@@ -235,8 +254,12 @@ final class ManDescriptions {
         } else {
             data = FileManager.default.contents(atPath: path)
         }
-        guard let data else { return nil }
-        let lines = String(decoding: data.prefix(20000), as: UTF8.self).split(separator: "\n").map(String.init)
+        return data.map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    private static func read(_ path: String) -> String? {
+        guard let text = rawText(path) else { return nil }
+        let lines = String(text.prefix(20000)).split(separator: "\n").map(String.init)
         // mdoc pages: ".Nd description"
         if let nd = lines.first(where: { $0.hasPrefix(".Nd ") }) { return clean(String(nd.dropFirst(4))) }
         // man pages: ".SH NAME" then "name \- description"
@@ -249,7 +272,7 @@ final class ManDescriptions {
         return nil
     }
 
-    private static func clean(_ s: String) -> String? {
+    static func clean(_ s: String) -> String? {
         var t = s
         for (a, b) in [("\\fB", ""), ("\\fI", ""), ("\\fR", ""), ("\\fP", ""), ("\\-", "-"), ("\\(em", "—"), ("\\(en", "–"),
                        ("\\&", ""), ("\\e", "\\"), ("\\ ", " "), ("\"", "")] { t = t.replacingOccurrences(of: a, with: b) }
@@ -268,7 +291,7 @@ enum CompletionEngine {
     private static let dirsOnly: Set<String> = ["cd", "pushd", "rmdir"]
 
     /// Suggestions for the word at the cursor. `word` is what the suggestions replace.
-    static func suggest(_ line: ShellLine, limit: Int = 8) -> (word: String, items: [Completion])? {
+    static func suggest(_ line: ShellLine, limit: Int = 10) -> (word: String, items: [Completion])? {
         let chars = Array(line.buffer)
         guard line.cursor <= chars.count else { return nil }
         if line.cursor < chars.count, !chars[line.cursor].isWhitespace { return nil }   // cursor inside a word
@@ -295,13 +318,82 @@ enum CompletionEngine {
                 .map { Completion(text: $0, display: $0, kind: .history, replacesLine: true) }
         }
 
+        let args = Array(segment.drop(while: { commandStarters.contains($0) }))
         if isCommand && !word.isEmpty && !word.contains("/") {
             items += commands(prefix: word, limit: limit)
+        } else if !isCommand, let first = args.first, let root = SpecLibrary.specs[first] {
+            items += fromSpec(root, args: args, word: word, pwd: line.pwd, limit: limit)
+        } else if !isCommand, word.hasPrefix("-"), !program.isEmpty {
+            items += options([:], page: program, word: word, limit: limit)
         } else if word.contains("/") || !isCommand && (!word.isEmpty || dirsOnly.contains(program)) {
             items += paths(word: word, pwd: line.pwd, dirsOnly: !isCommand && dirsOnly.contains(program), limit: limit)
         }
         items = Array(items.prefix(limit))
         return items.isEmpty ? nil : (word, items)
+    }
+
+    /// Subcommands, options and argument values from a command's spec.
+    private static func fromSpec(_ root: CommandSpec, args: [String], word: String, pwd: String, limit: Int) -> [Completion] {
+        var node = root
+        var path = [args[0]]
+        for t in args.dropFirst() where !t.hasPrefix("-") {
+            guard let next = node.subcommands[t] else { break }
+            node = next
+            path.append(t)
+        }
+        if word.hasPrefix("-") { return options(node.options, page: path.joined(separator: "-"), word: word, limit: limit) }
+
+        var out: [Completion] = []
+        let lower = word.lowercased()
+        let used = HistoryIndex.shared.pairCount
+        let key = path.joined(separator: " ")
+        out += node.subcommands.keys.filter { $0 != word && $0.lowercased().hasPrefix(lower) }
+            .sorted { (used[key + " " + $0] ?? 0, $1) > (used[key + " " + $1] ?? 0, $0) }
+            .map { Completion(text: $0, display: $0, kind: .subcommand, note: node.subcommands[$0]?.description) }
+        for kind in node.argKinds where out.count < limit {
+            switch kind {
+            case "none": break
+            case "commands": if !word.isEmpty { out += commands(prefix: word, limit: limit) }
+            case "files", "folders":
+                if !word.isEmpty || kind == "folders" {
+                    out += paths(word: word, pwd: pwd, dirsOnly: kind == "folders", limit: limit)
+                }
+            case let g where Generators.known.contains(g):
+                out += Generators.values(g, pwd: pwd).filter { $0 != word && $0.lowercased().hasPrefix(lower) }.prefix(limit)
+                    .map { Completion(text: escape($0), display: $0, kind: .value(g), note: valueLabel(g)) }
+            default: break
+            }
+        }
+        var seen = Set<String>()
+        return out.filter { seen.insert($0.text).inserted }
+    }
+
+    private static func valueLabel(_ g: String) -> String {
+        switch g {
+        case "git-branches": "branch"
+        case "git-remotes": "remote"
+        case "git-tags": "tag"
+        case "git-changed": "changed"
+        case "npm-scripts": "script"
+        case "make-targets": "target"
+        case "ssh-hosts": "host"
+        case "brew-installed": "installed"
+        case "docker-containers": "container"
+        case "docker-images": "image"
+        default: ""
+        }
+    }
+
+    /// Flags from the spec, then from the man page (`page` is like "git-commit").
+    private static func options(_ spec: [String: String], page: String, word: String, limit: Int) -> [Completion] {
+        var all = spec.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 }
+        let known = Set(all.map(\.0))
+        all += (ManOptions.options(for: page) ?? []).filter { !known.contains($0.0) }
+        let long = word.hasPrefix("--")
+        let matches = all.filter { $0.0 != word && $0.0.hasPrefix(word) && (long || word.count > 1 || !$0.0.hasPrefix("--")) }
+        return matches.prefix(limit).map {
+            Completion(text: $0.0, display: $0.0, kind: .option, note: $0.1.isEmpty ? nil : $0.1)
+        }
     }
 
     private static func commands(prefix: String, limit: Int) -> [Completion] {

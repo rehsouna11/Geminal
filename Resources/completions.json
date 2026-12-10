@@ -1,0 +1,141 @@
+{
+  "_format": "command -> { description, subcommands: {name: node}, options: {flag: description}, args: kind or [kinds] }. Kinds: files, folders, commands, none, or a generator: git-branches, git-remotes, git-tags, git-changed, npm-scripts, make-targets, ssh-hosts, brew-installed, docker-containers, docker-images. Without args, a command with subcommands takes none and one without takes files. Put your own in ~/.config/gridterm/completions/*.json.",
+
+  "cd": { "args": "folders" },
+  "pushd": { "args": "folders" },
+  "sudo": { "args": "commands" },
+  "which": { "args": "commands" },
+  "type": { "args": "commands" },
+  "man": { "args": "commands" },
+  "time": { "args": "commands" },
+  "make": { "args": "make-targets", "options": { "-j": "Run jobs in parallel", "-C": "Change to a directory first", "-f": "Use this makefile", "-n": "Print commands without running them", "-B": "Rebuild everything" } },
+  "ssh": { "args": "ssh-hosts", "options": { "-p": "Port", "-i": "Identity (key) file", "-L": "Forward a local port", "-R": "Forward a remote port", "-v": "Verbose", "-A": "Forward the agent", "-J": "Jump through a host", "-N": "No remote command", "-t": "Force a terminal" } },
+  "scp": { "args": ["ssh-hosts", "files"], "options": { "-r": "Copy folders recursively", "-P": "Port", "-i": "Identity (key) file" } },
+
+  "git": {
+    "description": "The stupid content tracker",
+    "options": { "--version": "Print the version", "--help": "Show help", "-C": "Run as if started in this folder", "-c": "Set a config value for this command" },
+    "subcommands": {
+      "status": { "description": "Show the working tree status", "args": "none", "options": { "-s": "Short format", "-b": "Show the branch", "--porcelain": "Machine-readable output", "-u": "Show untracked files" } },
+      "add": { "description": "Add file contents to the index", "args": ["git-changed", "files"], "options": { "-A": "Add all changes", "-p": "Choose hunks interactively", "-u": "Add changes to tracked files only", "-n": "Dry run", "-f": "Add ignored files too" } },
+      "commit": { "description": "Record changes to the repository", "args": "none", "options": { "-m": "Message", "-a": "Stage tracked changes first", "--amend": "Replace the last commit", "--no-edit": "Keep the message", "-v": "Show the diff in the editor", "--allow-empty": "Commit with no changes", "-s": "Add Signed-off-by" } },
+      "push": { "description": "Update remote refs and objects", "args": ["git-remotes", "git-branches"], "options": { "-u": "Set upstream", "--force-with-lease": "Force, but safely", "-f": "Force", "--tags": "Push tags", "--delete": "Delete a remote branch", "--dry-run": "Show what would be pushed" } },
+      "pull": { "description": "Fetch and integrate", "args": ["git-remotes", "git-branches"], "options": { "--rebase": "Rebase instead of merge", "--ff-only": "Only fast-forward", "--no-rebase": "Merge" } },
+      "fetch": { "description": "Download objects and refs", "args": "git-remotes", "options": { "--all": "Fetch every remote", "--prune": "Remove deleted remote branches", "--tags": "Fetch tags" } },
+      "checkout": { "description": "Switch branches or restore files", "args": ["git-branches", "files"], "options": { "-b": "Create and switch to a branch", "-B": "Create or reset a branch", "--": "Files follow", "-p": "Choose hunks interactively" } },
+      "switch": { "description": "Switch branches", "args": "git-branches", "options": { "-c": "Create a branch", "-C": "Create or reset a branch", "-": "Previous branch", "--detach": "Detach HEAD" } },
+      "branch": { "description": "List, create, or delete branches", "args": "git-branches", "options": { "-a": "All, with remote branches", "-d": "Delete a merged branch", "-D": "Delete a branch", "-m": "Rename a branch", "-v": "Show last commits", "--show-current": "Print the current branch" } },
+      "merge": { "description": "Join histories together", "args": "git-branches", "options": { "--no-ff": "Always make a merge commit", "--squash": "Squash into one change", "--abort": "Abort the merge", "--continue": "Continue after conflicts" } },
+      "rebase": { "description": "Reapply commits on another base", "args": "git-branches", "options": { "-i": "Interactive", "--continue": "Continue after conflicts", "--abort": "Abort the rebase", "--skip": "Skip this commit", "--onto": "New base" } },
+      "log": { "description": "Show commit logs", "args": "git-branches", "options": { "--oneline": "One line per commit", "--graph": "Draw the history graph", "-p": "Show patches", "-n": "Limit the count", "--stat": "Show changed files", "--all": "All branches", "--author": "Filter by author", "--since": "Commits since a date" } },
+      "diff": { "description": "Show changes", "args": ["git-changed", "git-branches"], "options": { "--staged": "Staged changes", "--stat": "Summary only", "--name-only": "Changed file names", "-w": "Ignore whitespace" } },
+      "show": { "description": "Show a commit", "args": "git-branches", "options": { "--stat": "Summary only", "--name-only": "Changed file names" } },
+      "restore": { "description": "Restore working tree files", "args": ["git-changed", "files"], "options": { "--staged": "Unstage", "--source": "Restore from a commit", "-p": "Choose hunks interactively" } },
+      "reset": { "description": "Reset HEAD to a state", "args": ["git-branches", "files"], "options": { "--soft": "Keep changes staged", "--mixed": "Keep changes unstaged", "--hard": "Discard changes" } },
+      "stash": { "description": "Stash changes", "subcommands": { "push": { "description": "Save changes" }, "pop": { "description": "Apply and drop the latest stash" }, "apply": { "description": "Apply a stash" }, "list": { "description": "List stashes" }, "drop": { "description": "Drop a stash" }, "show": { "description": "Show a stash" }, "clear": { "description": "Drop every stash" } }, "options": { "-u": "Include untracked files", "-m": "Message" } },
+      "clone": { "description": "Clone a repository", "args": "folders", "options": { "--depth": "Shallow clone", "-b": "Branch", "--recurse-submodules": "With submodules" } },
+      "init": { "description": "Create an empty repository", "args": "folders", "options": { "-b": "Initial branch name" } },
+      "remote": { "description": "Manage remotes", "subcommands": { "add": { "description": "Add a remote" }, "remove": { "description": "Remove a remote", "args": "git-remotes" }, "rename": { "description": "Rename a remote", "args": "git-remotes" }, "set-url": { "description": "Change a remote's URL", "args": "git-remotes" }, "-v": { "description": "List remotes with URLs" } } },
+      "tag": { "description": "Create, list, delete tags", "args": "git-tags", "options": { "-a": "Annotated tag", "-m": "Message", "-d": "Delete a tag", "-l": "List tags" } },
+      "cherry-pick": { "description": "Apply commits from elsewhere", "args": "git-branches", "options": { "--continue": "Continue", "--abort": "Abort", "-n": "Don't commit" } },
+      "revert": { "description": "Revert commits", "args": "git-branches", "options": { "--no-edit": "Keep the message" } },
+      "rm": { "description": "Remove files", "args": "files", "options": { "--cached": "Only from the index", "-r": "Recursively" } },
+      "mv": { "description": "Move or rename a file", "args": "files" },
+      "blame": { "description": "Show who changed each line", "args": "files" },
+      "worktree": { "description": "Manage worktrees", "subcommands": { "add": { "description": "Add a worktree", "args": "folders" }, "list": { "description": "List worktrees" }, "remove": { "description": "Remove a worktree", "args": "folders" }, "prune": { "description": "Prune stale worktrees" } } },
+      "config": { "description": "Get and set options", "args": "none", "options": { "--global": "User-wide", "--local": "This repository", "--list": "List all", "--get": "Read a value" } },
+      "clean": { "description": "Remove untracked files", "args": "none", "options": { "-n": "Dry run", "-f": "Force", "-d": "Folders too", "-x": "Ignored files too" } },
+      "bisect": { "description": "Find a bad commit by binary search", "subcommands": { "start": {}, "good": {}, "bad": {}, "reset": {}, "skip": {} } },
+      "submodule": { "description": "Manage submodules", "subcommands": { "update": { "description": "Update submodules", "args": "none" }, "add": { "description": "Add a submodule" }, "status": { "description": "Show status" } } }
+    }
+  },
+
+  "gh": {
+    "description": "GitHub on the command line",
+    "subcommands": {
+      "pr": { "description": "Pull requests", "subcommands": { "create": { "description": "Open a pull request", "options": { "--fill": "Use commit info", "--draft": "As a draft", "--web": "In the browser", "-t": "Title", "-b": "Body" } }, "list": { "description": "List pull requests" }, "view": { "description": "View a pull request", "options": { "--web": "In the browser" } }, "checkout": { "description": "Check out a pull request" }, "merge": { "description": "Merge a pull request", "options": { "--squash": "Squash", "--rebase": "Rebase", "--merge": "Merge commit", "--auto": "When checks pass" } }, "status": { "description": "Your pull requests" }, "checks": { "description": "CI checks" }, "diff": { "description": "Show the diff" }, "review": { "description": "Review a pull request" }, "close": { "description": "Close a pull request" } } },
+      "issue": { "description": "Issues", "subcommands": { "create": { "description": "Create an issue" }, "list": { "description": "List issues" }, "view": { "description": "View an issue" }, "close": { "description": "Close an issue" }, "status": { "description": "Your issues" } } },
+      "repo": { "description": "Repositories", "subcommands": { "clone": { "description": "Clone a repository" }, "create": { "description": "Create a repository" }, "view": { "description": "View a repository", "options": { "--web": "In the browser" } }, "fork": { "description": "Fork a repository" } } },
+      "run": { "description": "Workflow runs", "subcommands": { "list": {}, "view": {}, "watch": {}, "rerun": {} } },
+      "auth": { "description": "Authentication", "subcommands": { "login": {}, "logout": {}, "status": {} } },
+      "browse": { "description": "Open in the browser" }
+    }
+  },
+
+  "npm": {
+    "description": "Node package manager",
+    "subcommands": {
+      "install": { "description": "Install packages", "options": { "-D": "As a dev dependency", "-g": "Globally", "--save-exact": "Exact version" } },
+      "i": { "description": "Install packages", "options": { "-D": "As a dev dependency", "-g": "Globally" } },
+      "run": { "description": "Run a package.json script", "args": "npm-scripts" },
+      "start": { "description": "Run the start script" },
+      "test": { "description": "Run the test script" },
+      "uninstall": { "description": "Remove a package" },
+      "update": { "description": "Update packages" },
+      "outdated": { "description": "Show outdated packages" },
+      "init": { "description": "Create package.json", "options": { "-y": "Accept defaults" } },
+      "ci": { "description": "Clean install from the lockfile" },
+      "publish": { "description": "Publish the package" },
+      "list": { "description": "List installed packages", "options": { "--depth": "Tree depth", "-g": "Global packages" } },
+      "audit": { "description": "Check for vulnerabilities", "subcommands": { "fix": { "description": "Fix vulnerabilities" } } },
+      "exec": { "description": "Run a package command" },
+      "version": { "description": "Bump the version", "subcommands": { "patch": {}, "minor": {}, "major": {} } }
+    }
+  },
+  "yarn": { "description": "Yarn package manager", "args": "npm-scripts", "subcommands": { "add": { "description": "Add a package", "options": { "-D": "As a dev dependency" } }, "remove": { "description": "Remove a package" }, "install": { "description": "Install dependencies" }, "run": { "description": "Run a script", "args": "npm-scripts" }, "dev": { "description": "Run the dev script" }, "build": { "description": "Run the build script" } } },
+  "pnpm": { "description": "pnpm package manager", "args": "npm-scripts", "subcommands": { "add": { "description": "Add a package", "options": { "-D": "As a dev dependency" } }, "remove": { "description": "Remove a package" }, "install": { "description": "Install dependencies" }, "run": { "description": "Run a script", "args": "npm-scripts" }, "dlx": { "description": "Run a package without installing" } } },
+  "bun": { "description": "Bun toolkit", "args": "npm-scripts", "subcommands": { "run": { "description": "Run a script or file", "args": ["npm-scripts", "files"] }, "install": { "description": "Install dependencies" }, "add": { "description": "Add a package" }, "remove": { "description": "Remove a package" }, "x": { "description": "Run a package without installing" } } },
+
+  "brew": {
+    "description": "Homebrew package manager",
+    "subcommands": {
+      "install": { "description": "Install a formula or cask", "options": { "--cask": "Install a cask (app)" } },
+      "uninstall": { "description": "Uninstall", "args": "brew-installed" },
+      "upgrade": { "description": "Upgrade", "args": "brew-installed" },
+      "update": { "description": "Fetch the newest Homebrew and formulae" },
+      "list": { "description": "List installed", "options": { "--cask": "Casks only", "--versions": "With versions" } },
+      "search": { "description": "Search formulae and casks" },
+      "info": { "description": "Show information", "args": "brew-installed" },
+      "outdated": { "description": "Show outdated packages" },
+      "cleanup": { "description": "Remove old versions" },
+      "doctor": { "description": "Check for problems" },
+      "services": { "description": "Manage background services", "subcommands": { "list": {}, "start": { "args": "brew-installed" }, "stop": { "args": "brew-installed" }, "restart": { "args": "brew-installed" } } },
+      "tap": { "description": "Add a repository of formulae" },
+      "reinstall": { "description": "Reinstall", "args": "brew-installed" },
+      "deps": { "description": "Show dependencies", "args": "brew-installed" }
+    }
+  },
+
+  "docker": {
+    "description": "Container runtime",
+    "subcommands": {
+      "ps": { "description": "List containers", "options": { "-a": "All, with stopped ones", "-q": "IDs only" } },
+      "run": { "description": "Run a container", "args": "docker-images", "options": { "-d": "In the background", "-it": "Interactive with a terminal", "--rm": "Remove when it exits", "-p": "Publish a port", "-v": "Mount a volume", "-e": "Set an environment variable", "--name": "Container name" } },
+      "exec": { "description": "Run a command in a container", "args": "docker-containers", "options": { "-it": "Interactive with a terminal" } },
+      "logs": { "description": "Show container logs", "args": "docker-containers", "options": { "-f": "Follow", "--tail": "Last lines" } },
+      "stop": { "description": "Stop containers", "args": "docker-containers" },
+      "start": { "description": "Start containers", "args": "docker-containers" },
+      "restart": { "description": "Restart containers", "args": "docker-containers" },
+      "rm": { "description": "Remove containers", "args": "docker-containers", "options": { "-f": "Force" } },
+      "images": { "description": "List images" },
+      "rmi": { "description": "Remove images", "args": "docker-images" },
+      "pull": { "description": "Download an image" },
+      "build": { "description": "Build an image", "args": "folders", "options": { "-t": "Tag", "-f": "Dockerfile", "--no-cache": "Without cache" } },
+      "compose": { "description": "Multi-container apps", "subcommands": { "up": { "description": "Create and start", "options": { "-d": "In the background", "--build": "Build first" } }, "down": { "description": "Stop and remove" }, "logs": { "description": "Show logs", "options": { "-f": "Follow" } }, "ps": { "description": "List" }, "build": { "description": "Build" }, "restart": { "description": "Restart" }, "exec": { "description": "Run a command in a service" } } },
+      "system": { "description": "System commands", "subcommands": { "prune": { "description": "Remove unused data", "options": { "-a": "All unused images" } }, "df": { "description": "Disk usage" } } }
+    }
+  },
+
+  "kubectl": { "description": "Kubernetes control", "subcommands": { "get": { "description": "List resources", "subcommands": { "pods": {}, "services": {}, "deployments": {}, "nodes": {}, "namespaces": {}, "all": {} }, "options": { "-n": "Namespace", "-A": "All namespaces", "-o": "Output format", "-w": "Watch" } }, "describe": { "description": "Show details" }, "logs": { "description": "Pod logs", "options": { "-f": "Follow" } }, "apply": { "description": "Apply a configuration", "options": { "-f": "File" } }, "delete": { "description": "Delete resources" }, "exec": { "description": "Run in a container", "options": { "-it": "Interactive" } }, "config": { "description": "Configuration", "subcommands": { "get-contexts": {}, "use-context": {}, "current-context": {} } }, "port-forward": { "description": "Forward ports" } } },
+
+  "swift": { "description": "Swift toolchain", "subcommands": { "build": { "description": "Build the package", "options": { "-c": "Configuration (debug/release)" } }, "run": { "description": "Build and run" }, "test": { "description": "Run tests", "options": { "--filter": "Only matching tests" } }, "package": { "description": "Package commands", "subcommands": { "init": { "description": "Create a package" }, "resolve": { "description": "Resolve dependencies" }, "update": { "description": "Update dependencies" }, "clean": { "description": "Delete build artifacts" } } }, "repl": { "description": "Interactive Swift" } } },
+  "python3": { "args": "files", "options": { "-m": "Run a module", "-c": "Run a command", "-i": "Interactive after running", "-V": "Version", "-u": "Unbuffered output" } },
+  "python": { "args": "files", "options": { "-m": "Run a module", "-c": "Run a command", "-i": "Interactive after running", "-V": "Version" } },
+  "pip": { "description": "Python package installer", "subcommands": { "install": { "description": "Install packages", "options": { "-r": "From a requirements file", "-U": "Upgrade", "-e": "Editable" } }, "uninstall": { "description": "Uninstall packages" }, "list": { "description": "List installed", "options": { "--outdated": "Outdated only" } }, "freeze": { "description": "Installed, as requirements" }, "show": { "description": "Package details" } } },
+  "pip3": { "description": "Python package installer", "subcommands": { "install": { "description": "Install packages", "options": { "-r": "From a requirements file", "-U": "Upgrade", "-e": "Editable" } }, "uninstall": { "description": "Uninstall packages" }, "list": { "description": "List installed", "options": { "--outdated": "Outdated only" } }, "freeze": { "description": "Installed, as requirements" }, "show": { "description": "Package details" } } },
+  "node": { "args": "files", "options": { "-e": "Evaluate code", "-v": "Version", "--watch": "Restart on changes", "--inspect": "Enable the debugger" } },
+  "cargo": { "description": "Rust package manager", "subcommands": { "build": { "description": "Compile", "options": { "--release": "Optimized" } }, "run": { "description": "Build and run", "options": { "--release": "Optimized" } }, "test": { "description": "Run tests" }, "check": { "description": "Check for errors" }, "add": { "description": "Add a dependency" }, "new": { "description": "Create a package" }, "fmt": { "description": "Format code" }, "clippy": { "description": "Lint" }, "update": { "description": "Update dependencies" } } },
+  "go": { "description": "Go toolchain", "subcommands": { "run": { "description": "Compile and run", "args": "files" }, "build": { "description": "Compile" }, "test": { "description": "Run tests", "options": { "-v": "Verbose", "-run": "Only matching tests" } }, "mod": { "description": "Modules", "subcommands": { "init": {}, "tidy": {}, "download": {} } }, "get": { "description": "Add dependencies" }, "fmt": { "description": "Format code" }, "install": { "description": "Install a package" } } },
+  "open": { "args": "files", "options": { "-a": "With an application", "-R": "Reveal in Finder", "-e": "With TextEdit", "-n": "New instance" } },
+  "code": { "args": "files", "options": { "-n": "New window", "-r": "Reuse the window", "-d": "Diff two files", "-g": "Go to file:line" } }
+}

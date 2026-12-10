@@ -453,6 +453,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShellIntegration.install()
         CommandIndex.shared.update(path: ProcessInfo.processInfo.environment["PATH"] ?? "", aliases: [], functions: [], builtins: [])
         ManDescriptions.shared.onUpdate = { [weak self] in self?.activePane?.redrawCompletions() }
+        Generators.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
+        ManOptions.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let pane = self?.activePane, pane.window?.firstResponder === pane.terminal else { return event }
             return pane.handleKey(event) ? nil : event
@@ -659,6 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc private func openThemesFolder() { NSWorkspace.shared.open(ThemeLibrary.folder) }
     @objc private func reloadThemes() {
+        SpecLibrary.reload()
         library = ThemeLibrary.load()
         applyTheme(library.all.first { $0.id == theme.id } ?? theme)
     }
