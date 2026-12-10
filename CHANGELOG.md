@@ -5,6 +5,8 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-11
+
 **Geminal, the grid terminal!** (formerly GridTerm). Settings, saved tabs and `~/.config/gridterm` carry over on first launch.
 
 ### Autocomplete
