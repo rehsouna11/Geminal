@@ -505,7 +505,7 @@ final class CompletionMenu: NSView {
     var onPick: ((Int) -> Void)?
     private(set) var items: [Completion] = []
     private(set) var selected = 0
-    private var theme = BuiltInThemes.all[0]
+    private var theme = BuiltInThemes.standard
     private let rowHeight: CGFloat = 22, pad: CGFloat = 4
     private let nameFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     private let detailFont = NSFont.systemFont(ofSize: 11)

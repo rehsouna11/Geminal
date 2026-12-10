@@ -175,6 +175,8 @@ extension NSColor {
 // MARK: built-in community themes (terminal palettes as published by each theme)
 
 enum BuiltInThemes {
+    /// Used until the user picks a theme.
+    static var standard: Theme { all.first { $0.name == "Tokyo Night" } ?? all[0] }
     private static func make(_ name: String, bg: String, fg: String, cursor: String, selection: String, accent: String,
                              _ ansi: [String]) -> Theme {
         var c: [String: String] = ["terminal.background": bg, "terminal.foreground": fg, "terminalCursor.foreground": cursor,

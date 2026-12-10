@@ -46,7 +46,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     let terminal = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
     private let title = NSTextField(labelWithString: "zsh")
     private var buttons: [NSButton] = []
-    private(set) var theme = BuiltInThemes.all[0]
+    private(set) var theme = BuiltInThemes.standard
     private var dragStart: NSPoint?
     var onClose: ((Pane) -> Void)?
     var onZoom: ((Pane) -> Void)?
@@ -302,7 +302,7 @@ final class Sidebar: NSView {
     var onDropFromGrid: ((String) -> Void)?
     private let stack = NSStackView()
     private let scroll = NSScrollView()
-    private var theme = BuiltInThemes.all[0]
+    private var theme = BuiltInThemes.standard
     private var dropHighlight = false { didSet { needsDisplay = true } }
 
     override init(frame: NSRect) {
@@ -478,7 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var zoomed: Pane?
     private var focus: NSKeyValueObservation?
     private var library = ThemeLibrary.load()
-    private var theme = BuiltInThemes.all[0]
+    private var theme = BuiltInThemes.standard
     private let themeMenu = NSMenu(title: "Theme")
     private var keyMonitor: Any?
     private var autocompleteItem: NSMenuItem?
@@ -915,7 +915,7 @@ final class RootView: NSView {
 /// Grid of tiles: rows of panes, with gaps you can drag to resize. Accepts terminals dropped from the sidebar.
 final class TileView: NSView {
     var onDrop: ((String, Int?) -> Void)?
-    var theme = BuiltInThemes.all[0] { didSet { styleChrome() } }
+    var theme = BuiltInThemes.standard { didSet { styleChrome() } }
     private var rows: [[NSView]] = []      // "lines": rows, or columns when transposed
     private var rowShare: [CGFloat] = []
     private var colShare: [[CGFloat]] = []
@@ -1061,7 +1061,7 @@ final class TileView: NSView {
 /// When the window is too narrow the least balanced ones are left out, never the selected one.
 final class LayoutBar: NSView {
     var onPick: ((TileLayout) -> Void)?
-    var theme = BuiltInThemes.all[0] { didSet { restyle() } }
+    var theme = BuiltInThemes.standard { didSet { restyle() } }
     private var options: [TileLayout] = []
     private var current: TileLayout?
     private var buttons: [NSButton] = []

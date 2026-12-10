@@ -4,6 +4,7 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+- Tokyo Night is the theme on first launch
 - Renamed to Geminal; settings, saved tabs and ~/.config/gridterm carry over
 - Settings window (⌘,): font, size, theme, where new terminals open, autocomplete, reopening tabs
 - Tabs reopen with their folders, grid and focus as you left them
