@@ -70,7 +70,15 @@ Geminal uses **VS Code themes**. Twelve popular ones are built in, including Tok
 
 ## Install
 
-Geminal is built from source for now (signed releases are on the roadmap below).
+**Download:** get `Geminal-x.y.z.zip` from the [latest release](https://github.com/rehsouna11/Geminal/releases/latest), unzip it and move `Geminal.app` to Applications. The build is universal (Apple Silicon and Intel) and runs on macOS 13 or later.
+
+> **First launch:** Geminal isn't notarized by Apple yet, so macOS blocks the first open. Open it once, then go to **System Settings ▸ Privacy & Security** and click **Open Anyway**. Or run this once in Terminal:
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/Geminal.app
+> ```
+
+**Build from source:**
 
 ```bash
 git clone https://github.com/rehsouna11/Geminal.git
@@ -78,7 +86,7 @@ cd Geminal
 ./build.sh            # builds Geminal.app and installs it to /Applications
 ```
 
-To build without installing, use `NO_INSTALL=1 ./build.sh` and run `./Geminal.app`. You need macOS 13 or later and Xcode or the Swift 6 toolchain. Autocomplete needs zsh, the macOS default shell.
+To build without installing, use `NO_INSTALL=1 ./build.sh`. You need Xcode or the Swift 6 toolchain. `./package.sh` makes the universal release zip. Autocomplete needs zsh, the macOS default shell.
 
 ## Keyboard
 

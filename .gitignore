@@ -1,3 +1,5 @@
 .build/
 Geminal.app/
 .build-number
+dist/
+.launch/

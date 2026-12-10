@@ -2,15 +2,22 @@
 # Builds Geminal.app next to this script.
 set -e
 cd "$(dirname "$0")"
-swift build -c release
+# UNIVERSAL=1 builds for Apple Silicon and Intel (used for releases).
+if [ -n "$UNIVERSAL" ]; then
+  swift build -c release --arch arm64 --arch x86_64 > .build/universal.log 2>&1 || { cat .build/universal.log; exit 1; }
+  BIN=.build/out/Products/Release
+else
+  swift build -c release
+  BIN=.build/release
+fi
 VERSION=$(cat VERSION)
 BUILD=$(( $(cat .build-number 2>/dev/null || echo 0) + 1 ))
 echo $BUILD > .build-number
 APP=Geminal.app/Contents
 mkdir -p $APP/MacOS $APP/Resources
 rm -f $APP/MacOS/Geminal   # new file, so a running copy is not disturbed
-cp .build/release/Geminal $APP/MacOS/
-cp -R .build/release/*.bundle $APP/Resources/ 2>/dev/null || true
+cp $BIN/Geminal $APP/MacOS/
+cp -R $BIN/*.bundle $APP/Resources/ 2>/dev/null || true
 cp CHANGELOG.md $APP/Resources/
 cp Resources/completions.json $APP/Resources/
 cp icon/AppIcon.icns $APP/Resources/
@@ -19,6 +26,7 @@ cat > $APP/Info.plist <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Geminal</string>
 <key>CFBundleIdentifier</key><string>local.geminal</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>CFBundleName</key><string>Geminal</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
