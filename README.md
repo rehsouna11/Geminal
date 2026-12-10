@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/macOS-13%2B-black?logo=apple">
   <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <img src="https://img.shields.io/badge/engine-SwiftTerm-blue">
+  <img src="https://img.shields.io/badge/license-MIT-green">
   <img src="https://img.shields.io/badge/contributions-welcome-brightgreen">
 </p>
 
@@ -166,3 +167,7 @@ Pick something from the table, open an issue saying you're on it, and let's talk
 - [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) by Miguel de Icaza (MIT), the terminal engine
 - The authors of the VS Code themes Geminal ships with
 - zsh's completion system, which does the heavy lifting for thousands of tools
+
+## License
+
+[MIT](LICENSE). Use it, change it, ship it; just keep the notice.
