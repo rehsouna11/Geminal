@@ -4,6 +4,8 @@
 
 <h1 align="center">Geminal</h1>
 
+<h3 align="center"><i>Geminal, the grid terminal!</i></h3>
+
 <p align="center">
   <b>A native macOS terminal that tiles.</b><br>
   Many shells in one window, arranged in a grid you control,<br>
