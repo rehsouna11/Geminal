@@ -4,6 +4,8 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+
+## 0.6.0 — 2026-12-10
 - Release script turns Unreleased into a version, builds, commits and tags in one step
 
 ## 0.5.0 — 2026-12-10
