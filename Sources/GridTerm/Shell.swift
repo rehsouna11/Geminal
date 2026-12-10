@@ -73,6 +73,10 @@ enum ShellIntegration {
         add-zle-hook-widget line-pre-redraw _gridterm_line
         add-zle-hook-widget line-finish _gridterm_finish
         add-zsh-hook precmd _gridterm_info
+        _gridterm_prompt() { _gridterm_send "P$_gridterm_us$PWD" }
+        _gridterm_exec() { _gridterm_send "X$_gridterm_us${1//$'\n'/ }" }
+        add-zsh-hook precmd _gridterm_prompt
+        add-zsh-hook preexec _gridterm_exec
         """#,
         "capture.zsh": #"""
         # GridTerm: prints the completions zsh would offer for a line, one per line: "match<TAB>description".

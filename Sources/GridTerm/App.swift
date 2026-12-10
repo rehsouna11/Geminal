@@ -54,6 +54,8 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     var onTitle: (() -> Void)?
     var active = false { didSet { updateBorder() } }
     var titleText: String { title.stringValue }
+    private(set) var cwd: String
+    private var running: String?   // the command being run, from the shell integration
 
     // Autocomplete
     private var channel: ShellChannel?
@@ -64,6 +66,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     private var navigated = false      // arrows used, so Return picks instead of running
 
     init(directory: String, theme: Theme) {
+        cwd = directory
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         wantsLayer = true
         layer?.borderWidth = 1
@@ -73,7 +76,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
         title.font = .systemFont(ofSize: 11)
         title.lineBreakMode = .byTruncatingMiddle
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let untile = iconButton("minus.square", "Remove from Grid ⌘-", self, #selector(untileTapped))
+        let untile = iconButton("minus.square", "Remove from Grid ⌥⌘-", self, #selector(untileTapped))
         let zoom = iconButton("arrow.up.left.and.arrow.down.right", "Zoom ⌘↩", self, #selector(zoomTapped))
         let close = iconButton("xmark", "Close Terminal ⌘W", self, #selector(closeTapped))
         buttons = [untile, zoom, close]
@@ -98,7 +101,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
             terminal.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
         ])
 
-        terminal.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        terminal.font = Settings.font
         terminal.processDelegate = self
         addSubview(completionMenu)
         completionMenu.onPick = { [weak self] in self?.accept($0) }
@@ -161,6 +164,13 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     func receive(_ message: String) {
         let f = message.split(separator: "\u{1f}", omittingEmptySubsequences: false).map(String.init)
         switch f.first {
+        case "P" where f.count >= 2:   // back at the prompt
+            cwd = f[1]
+            running = nil
+            updateTitle()
+        case "X" where f.count >= 2:   // a command started
+            running = f[1].trimmingCharacters(in: .whitespaces)
+            updateTitle()
         case "L" where f.count >= 4:
             line = ShellLine(buffer: f[3...].joined(separator: "\u{1f}").replacingOccurrences(of: "\u{1e}", with: "\n"),
                              cursor: Int(f[1]) ?? 0, pwd: f[2])
@@ -239,6 +249,28 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
         window?.makeFirstResponder(terminal)
     }
 
+    /// The folder name (~ for home), or the command while one runs.
+    private func updateTitle() {
+        let home = NSHomeDirectory()
+        let folder = cwd == home ? "~" : cwd == "/" ? "/" : (cwd as NSString).lastPathComponent
+        let text = running.flatMap { $0.isEmpty ? nil : $0 } ?? folder
+        guard text != title.stringValue else { return }
+        title.stringValue = text
+        title.toolTip = cwd
+        onTitle?()
+    }
+
+    /// ⌘K: drop the scrollback, and clear the screen when the shell is at its prompt.
+    func clear() {
+        terminal.clearScrollback()
+        if running == nil { terminal.send(data: [0x0c][...]) }
+    }
+
+    func setFont(_ font: NSFont) {
+        terminal.font = font
+        needsLayout = true
+    }
+
     func shutdown() {
         channel?.close()
         channel = nil
@@ -249,6 +281,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     @objc private func untileTapped() { onUntile?(self) }
 
     func setTerminalTitle(source: LocalProcessTerminalView, title: String) {
+        guard channel == nil else { return }   // the shell integration names the tab
         self.title.stringValue = title.isEmpty ? "zsh" : title
         onTitle?()
     }
@@ -449,6 +482,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let themeMenu = NSMenu(title: "Theme")
     private var keyMonitor: Any?
     private var autocompleteItem: NSMenuItem?
+    private lazy var settingsWindow = SettingsWindow()
+    private var terminating = false
+    private let snapshotMode = ProcessInfo.processInfo.environment["GRIDTERM_SNAPSHOT"] != nil
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellIntegration.install()
@@ -492,7 +528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.makeKeyAndOrderFront(nil)
         focus = window.observe(\.firstResponder) { [weak self] _, _ in self?.markActive() }
-        addPane()
+        if !snapshotMode || env["GRIDTERM_RESTORE"] != nil, Settings.restoreSession, restoreSession() {} else { addPane() }
         NSApp.activate(ignoringOtherApps: true)
         AppVersion.announceIfUpdated()
 
@@ -508,9 +544,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.tiled.first?.receive("L\u{1f}\(fake.count)\u{1f}\(NSHomeDirectory())\u{1f}\(fake)")
                 }
             }
+            if env["GRIDTERM_SETTINGS"] != nil { showSettings() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-                let v = self.window.contentView!.superview!
-                let scale = self.window.backingScaleFactor
+                let shown = env["GRIDTERM_SETTINGS"] != nil ? self.settingsWindow.window! : self.window!
+                let v = shown.contentView!.superview!
+                let scale = shown.backingScaleFactor
                 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * scale), pixelsHigh: Int(v.bounds.height * scale),
                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
                 rep.size = v.bounds.size
@@ -522,7 +560,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { sessions.forEach { $0.shutdown() } }
+    func applicationWillTerminate(_ notification: Notification) {
+        saveSession()
+        terminating = true
+        sessions.forEach { $0.shutdown() }
+    }
+
+    // MARK: session restore
+
+    /// Tabs (by folder), which are in the grid, and the focused one. Layouts per count are saved separately.
+    private func saveSession() {
+        guard !snapshotMode, !terminating else { return }
+        let tiledIndexes = tiled.compactMap { p in sessions.firstIndex { $0 === p } }
+        let active = activePane.flatMap { p in sessions.firstIndex { $0 === p } } ?? 0
+        prefs.set(["tabs": sessions.map(\.cwd), "tiled": tiledIndexes, "active": active], forKey: "session")
+    }
+
+    private func restoreSession() -> Bool {
+        guard let s = prefs.dictionary(forKey: "session"), let tabs = s["tabs"] as? [String], !tabs.isEmpty else { return false }
+        var isDir: ObjCBool = false
+        for dir in tabs {
+            let ok = FileManager.default.fileExists(atPath: dir, isDirectory: &isDir) && isDir.boolValue
+            _ = makePane(directory: ok ? dir : NSHomeDirectory())
+        }
+        tiled = ((s["tiled"] as? [Int]) ?? []).filter { sessions.indices.contains($0) }.map { sessions[$0] }
+        if tiled.isEmpty { tiled = [sessions[0]] }
+        let active = (s["active"] as? Int).flatMap { sessions.indices.contains($0) ? sessions[$0] : nil }
+        relayout(focus: active.flatMap { a in tiled.contains { $0 === a } ? a : nil } ?? tiled.first)
+        return true
+    }
 
     // MARK: sessions
 
@@ -538,10 +604,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessions.forEach { $0.active = $0 === current && tiled.count > 1 }
         sessions.filter { $0 !== current }.forEach { $0.hideCompletions() }
         sidebar.reload(sessions: sessions, tiled: tiled, active: current, theme: theme)
+        saveSession()
     }
 
-    private func makePane() -> Pane {
-        let pane = Pane(directory: NSHomeDirectory(), theme: theme)
+    private func makePane(directory: String? = nil) -> Pane {
+        let here = Settings.newTabsInCurrentFolder ? activePane?.cwd : nil
+        let pane = Pane(directory: directory ?? here ?? NSHomeDirectory(), theme: theme)
         pane.onClose = { [weak self] in self?.close($0) }
         pane.onZoom = { [weak self] in self?.toggleZoom($0) }
         pane.onUntile = { [weak self] in self?.untile($0) }
@@ -625,6 +693,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessions.forEach { $0.apply(t) }
         markActive()
         buildThemeMenu()
+        settingsWindow.match(t)
     }
 
     private func buildThemeMenu() {
@@ -703,10 +772,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func untileActive() { if let p = activePane { untile(p) } }
     @objc private func showTab(_ item: NSMenuItem) { if item.tag < sessions.count { show(sessions[item.tag]) } }
     @objc private func showAbout() { AppVersion.showAbout() }
-    @objc private func toggleAutocomplete() {
-        Autocomplete.enabled.toggle()
+    @objc private func clearActive() { activePane?.clear() }
+    @objc private func showSettings() {
+        settingsWindow.onFont = { [weak self] in self?.applyFont() }
+        settingsWindow.onTheme = { [weak self] in self?.applyTheme($0) }
+        settingsWindow.onAutocomplete = { [weak self] in self?.syncAutocomplete() }
+        settingsWindow.show(themes: library.all, current: theme)
+    }
+    @objc private func biggerText() { Settings.fontSize += 1; applyFont() }
+    @objc private func smallerText() { Settings.fontSize -= 1; applyFont() }
+    @objc private func actualSize() { Settings.fontSize = 13; applyFont() }
+    private func applyFont() {
+        let font = Settings.font
+        sessions.forEach { $0.setFont(font) }
+        settingsWindow.reload()
+    }
+    private func syncAutocomplete() {
         autocompleteItem?.state = Autocomplete.enabled ? .on : .off
         if !Autocomplete.enabled { sessions.forEach { $0.hideCompletions() } }
+    }
+    @objc private func toggleAutocomplete() {
+        Autocomplete.enabled.toggle()
+        syncAutocomplete()
+        settingsWindow.reload()
     }
     @objc private func toggleSidebar() {
         root.sidebarVisible.toggle()
@@ -725,19 +813,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = menu("GridTerm")
         appMenu.addItem(withTitle: "About GridTerm", action: #selector(showAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit GridTerm", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         let edit = menu("Edit")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        // SwiftTerm's own find bar answers these.
+        for (title, tag, key, mods) in [("Find…", NSFindPanelAction.showFindPanel, "f", NSEvent.ModifierFlags.command),
+                                        ("Find Next", .next, "g", .command),
+                                        ("Find Previous", .previous, "g", [.command, .shift]),
+                                        ("Use Selection for Find", .setFindString, "e", .command)] {
+            let item = edit.addItem(withTitle: title, action: #selector(NSTextView.performFindPanelAction(_:)), keyEquivalent: key)
+            item.tag = Int(tag.rawValue)
+            item.keyEquivalentModifierMask = mods
+        }
         let view = menu("View")
         for (title, action, key) in [("New Terminal", #selector(addPane), "t"),
                                      ("Close Terminal", #selector(closeActive), "w"),
-                                     ("Remove from Grid", #selector(untileActive), "-"),
                                      ("Zoom Terminal", #selector(zoomActive), "\r"),
+                                     ("Clear", #selector(clearActive), "k"),
                                      ("Toggle Sidebar", #selector(toggleSidebar), "\\")] {
             view.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
         }
+        let untileItem = view.addItem(withTitle: "Remove from Grid", action: #selector(untileActive), keyEquivalent: "-")
+        untileItem.target = self
+        untileItem.keyEquivalentModifierMask = [.command, .option]
+        view.addItem(.separator())
+        for (title, action, key) in [("Bigger Text", #selector(biggerText), "+"),
+                                     ("Smaller Text", #selector(smallerText), "-"),
+                                     ("Actual Size", #selector(actualSize), "0")] {
+            view.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
+        }
+        let equals = view.addItem(withTitle: "Bigger Text", action: #selector(biggerText), keyEquivalent: "=")   // ⌘= without Shift
+        equals.target = self
+        equals.isHidden = true
+        equals.allowsKeyEquivalentWhenHidden = true
         view.addItem(.separator())
         let auto = view.addItem(withTitle: "Autocomplete", action: #selector(toggleAutocomplete), keyEquivalent: ";")
         auto.target = self

@@ -4,6 +4,13 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+- Settings window (⌘,): font, size, theme, where new terminals open, autocomplete, reopening tabs
+- Tabs reopen with their folders, grid and focus as you left them
+- Tab titles show the folder, or the command while it runs
+- New terminals open in the current terminal's folder
+- Find in output (⌘F, ⌘G, ⇧⌘G, ⌘E)
+- Clear (⌘K); text size ⌘+ ⌘− ⌘0
+- Remove from Grid moved to ⌥⌘− (⌘− now makes text smaller)
 - Autocomplete drop-down while typing (View ▸ Autocomplete, ⌘;): commands on the PATH with their man-page description, aliases, functions, builtins, past commands and files/folders
 - ↑ ↓ to move, Tab to pick, Return picks after moving, Esc to close
 - zsh integration loads your own dotfiles unchanged and keeps history in your usual file
