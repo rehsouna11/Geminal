@@ -4,31 +4,34 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
-- Universal release build (Apple Silicon and Intel) with `./package.sh`; download from GitHub Releases
-- MIT license
-- README with GIFs of the grid, autocomplete and themes; `demo/record.sh` re-records them with a throwaway project
-- Window snapshots now include terminal contents
-- Tokyo Night is the theme on first launch
-- Renamed to Geminal; settings, saved tabs and ~/.config/gridterm carry over
-- Settings window (⌘,): font, size, theme, where new terminals open, autocomplete, reopening tabs
+
+**Geminal, the grid terminal!** (formerly GridTerm). Settings, saved tabs and `~/.config/gridterm` carry over on first launch.
+
+### Autocomplete
+- A drop-down under the cursor while typing (View ▸ Autocomplete, ⌘;): ↑ ↓ to move, Tab to pick, Return picks after moving, Esc to close
+- Commands on your PATH with their man-page description, plus aliases, functions, builtins and past commands
+- Subcommands and flags with descriptions for git, gh, npm, yarn, pnpm, bun, brew, docker, kubectl, swift, cargo, go, pip, ssh and more
+- Live values: git branches, remotes, tags and changed files; package.json scripts; Makefile targets; ssh hosts; brew packages; docker containers and images
+- Everything zsh can complete, from zsh's own completion system, asked in the background
+- Flags for any other tool from its man page, or as a last resort from `--help` (run in an empty folder, no input, 1.5 s limit, never for tools like rm or dd)
+- Files and folders, with folders only after cd
+- Your own command specs in `~/.config/geminal/completions/*.json`
+- The zsh integration loads your own dotfiles unchanged and keeps history in your usual file
+
+### Grid and terminals
+- All layouts for the current count shown at once in the top bar, in the theme's text color; 3 × 3 is the default for nine tiles
 - Tabs reopen with their folders, grid and focus as you left them
 - Tab titles show the folder, or the command while it runs
 - New terminals open in the current terminal's folder
-- Find in output (⌘F, ⌘G, ⇧⌘G, ⌘E)
-- Clear (⌘K); text size ⌘+ ⌘− ⌘0
+- Find in output (⌘F, ⌘G, ⇧⌘G, ⌘E), clear (⌘K), text size (⌘+ ⌘− ⌘0)
 - Remove from Grid moved to ⌥⌘− (⌘− now makes text smaller)
-- Autocomplete drop-down while typing (View ▸ Autocomplete, ⌘;): commands on the PATH with their man-page description, aliases, functions, builtins, past commands and files/folders
-- ↑ ↓ to move, Tab to pick, Return picks after moving, Esc to close
-- zsh integration loads your own dotfiles unchanged and keeps history in your usual file
-- Subcommands and flags with descriptions for git, gh, npm, yarn, pnpm, bun, brew, docker, kubectl, swift, cargo, go, pip, ssh and more
-- Live values: git branches, remotes, tags and changed files; package.json scripts; Makefile targets; ssh hosts; installed brew packages; docker containers and images
-- Any command zsh can complete is covered: GridTerm asks zsh's own completion system (about 1,000 tools built in, plus Homebrew's) in the background
-- Flags for any other command are read from its man page, and as a last resort from `--help` (run in an empty folder, no input, stopped after 1.5 s; never for tools like rm or dd)
-- Add your own command definitions in ~/.config/gridterm/completions/*.json (Theme ▸ Reload Themes reloads them)
+
+### App
+- Settings window (⌘,): font, size, theme, where new terminals open, autocomplete, restore
+- Tokyo Night is the theme on first launch
 - App icon
-- 3 × 3 is the default for nine tiles; even grids are preferred
-- All layouts shown at once in the top bar (no menu), in the theme's text color
-- Every build installs itself into /Applications
+- Universal download (Apple Silicon and Intel) on GitHub Releases
+- MIT license, README with GIFs and a contributor guide
 
 ## 0.6.0 — 2026-12-10
 - Release script turns Unreleased into a version, builds, commits and tags in one step
