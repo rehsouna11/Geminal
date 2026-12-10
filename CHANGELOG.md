@@ -9,7 +9,8 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 - zsh integration loads your own dotfiles unchanged and keeps history in your usual file
 - Subcommands and flags with descriptions for git, gh, npm, yarn, pnpm, bun, brew, docker, kubectl, swift, cargo, go, pip, ssh and more
 - Live values: git branches, remotes, tags and changed files; package.json scripts; Makefile targets; ssh hosts; installed brew packages; docker containers and images
-- Flags for any other command are read from its man page
+- Any command zsh can complete is covered: GridTerm asks zsh's own completion system (about 1,000 tools built in, plus Homebrew's) in the background
+- Flags for any other command are read from its man page, and as a last resort from `--help` (run in an empty folder, no input, stopped after 1.5 s; never for tools like rm or dd)
 - Add your own command definitions in ~/.config/gridterm/completions/*.json (Theme ▸ Reload Themes reloads them)
 - App icon
 - 3 × 3 is the default for nine tiles; even grids are preferred

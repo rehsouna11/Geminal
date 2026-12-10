@@ -173,6 +173,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
             let list = { (s: String) in s.split(separator: "\u{1e}").map(String.init) }
             CommandIndex.shared.update(path: f[2], aliases: list(f[3]), functions: list(f[4]), builtins: list(f[5]))
             HistoryIndex.shared.load(file: f[1])
+            if f.count >= 7 { ZshCompletions.fpath = f[6] }
         default: break
         }
     }
@@ -455,6 +456,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ManDescriptions.shared.onUpdate = { [weak self] in self?.activePane?.redrawCompletions() }
         Generators.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
         ManOptions.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
+        ZshCompletions.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
+        HelpOptions.onUpdate = { [weak self] in self?.activePane?.refreshCompletions() }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let pane = self?.activePane, pane.window?.firstResponder === pane.terminal else { return event }
             return pane.handleKey(event) ? nil : event

@@ -66,13 +66,76 @@ enum ShellIntegration {
           [[ $PATH == $_gridterm_path ]] && return
           _gridterm_path=$PATH
           local rs=$_gridterm_rs
-          _gridterm_send "I$_gridterm_us$HISTFILE$_gridterm_us$PATH$_gridterm_us${(pj:$rs:)${(k)aliases}}$_gridterm_us${(pj:$rs:)${${(k)functions}:#_*}}$_gridterm_us${(pj:$rs:)${(k)builtins}}"
+          _gridterm_send "I$_gridterm_us$HISTFILE$_gridterm_us$PATH$_gridterm_us${(pj:$rs:)${(k)aliases}}$_gridterm_us${(pj:$rs:)${${(k)functions}:#_*}}$_gridterm_us${(pj:$rs:)${(k)builtins}}$_gridterm_us${(pj.:.)fpath}"
         }
         autoload -Uz add-zle-hook-widget add-zsh-hook
         add-zle-hook-widget line-init _gridterm_line
         add-zle-hook-widget line-pre-redraw _gridterm_line
         add-zle-hook-widget line-finish _gridterm_finish
         add-zsh-hook precmd _gridterm_info
+        """#,
+        "capture.zsh": #"""
+        # GridTerm: prints the completions zsh would offer for a line, one per line: "match<TAB>description".
+        # usage: zsh -f capture.zsh <fpath, colon-separated> <dump file> <line>
+        zmodload zsh/zpty || exit 1
+        local cap_fpath=$1 cap_dump=$2 cap_line=$3
+        zpty z zsh -f -i
+        local line
+        zpty -w z "fpath=( \${(s.:.)\$(<<<${(q)cap_fpath})} \$fpath ); source ${(q)0:A:h}/capture-inner.zsh ${(q)cap_dump}"
+        repeat 8; do
+          zpty -r z line
+          [[ $line == gridterm-ok* ]] && break
+        done
+        [[ $line == gridterm-ok* ]] || exit 2
+        zpty -w z "$cap_line"$'\t'
+        integer tog=0
+        while zpty -r z; do :; done | while IFS= read -r line; do
+          if [[ $line == *$'\0\r' ]]; then
+            (( tog++ )) && exit 0 || continue
+          fi
+          (( tog )) && print -r -- ${line%$'\r'}
+        done
+        """#,
+        "capture-inner.zsh": #"""
+        PROMPT= RPROMPT= PS2=
+        unsetopt zle_bracketed_paste 2>/dev/null
+        autoload -Uz compinit
+        compinit -C -d $1
+        bindkey '^M' undefined
+        bindkey '^J' undefined
+        bindkey '^I' complete-word
+        _gridterm_null() { echo -E - $'\0' }
+        compprefuncs=( _gridterm_null )
+        comppostfuncs=( _gridterm_null exit )
+        zstyle ':completion:*' list-grouped false
+        zstyle ':completion:*' insert-tab false
+        zstyle ':completion:*' list-separator ''
+        zstyle ':completion:*' verbose yes
+        zmodload zsh/zutil
+        compadd() {
+          if [[ ${@[1,(i)(-|--)]} == *-(O|A|D)\ * ]]; then
+            builtin compadd "$@"; return $?
+          fi
+          typeset -a __hits __dscr __tmp
+          if (( $@[(I)-d] )); then
+            __tmp=${@[$[${@[(i)-d]}+1]]}
+            if [[ $__tmp == \(* ]]; then eval "__dscr=$__tmp"; else __dscr=( "${(@P)__tmp}" ); fi
+          fi
+          builtin compadd -A __hits -D __dscr "$@"
+          setopt localoptions norcexpandparam extendedglob
+          typeset -A apre hpre hsuf asuf
+          zparseopts -E P:=apre p:=hpre S:=asuf s:=hsuf
+          integer dirsuf=0
+          if [[ -z $hsuf && "${${@//-default-/}% -# *}" == *-[[:alnum:]]#f* ]]; then dirsuf=1; fi
+          [[ -n $__hits ]] || return
+          local dsuf dscr
+          for i in {1..$#__hits}; do
+            (( dirsuf )) && [[ -d $__hits[$i] ]] && dsuf=/ || dsuf=
+            (( $#__dscr >= $i )) && dscr="${${${__dscr[$i]}##$__hits[$i] #}##-- }" || dscr=
+            echo -E - "$IPREFIX$apre$hpre$__hits[$i]$dsuf$hsuf$asuf"$'\t'"$dscr"
+          done
+        }
+        echo gridterm-ok
         """#,
     ]
 }

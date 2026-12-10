@@ -321,10 +321,19 @@ enum CompletionEngine {
         let args = Array(segment.drop(while: { commandStarters.contains($0) }))
         if isCommand && !word.isEmpty && !word.contains("/") {
             items += commands(prefix: word, limit: limit)
-        } else if !isCommand, let first = args.first, let root = SpecLibrary.specs[first] {
-            items += fromSpec(root, args: args, word: word, pwd: line.pwd, limit: limit)
-        } else if !isCommand, word.hasPrefix("-"), !program.isEmpty {
-            items += options([:], page: program, word: word, limit: limit)
+        } else if !isCommand, !word.contains("/"), let first = args.first {
+            // A spec first, then zsh's own completion, then flags from man or --help.
+            let spec = SpecLibrary.specs[first]
+            var found = spec.map { fromSpec($0, args: args, word: word, pwd: line.pwd, limit: limit) } ?? []
+            var zshKnows = false   // zsh answered and offered no files: don't list files either
+            if found.isEmpty {
+                (found, zshKnows) = fromZsh(lineBefore: String(before[..<start]), word: word, pwd: line.pwd, limit: limit)
+            }
+            if found.isEmpty, word.hasPrefix("-") { found = options([:], page: first, program: first, word: word, limit: limit) }
+            items += found
+            if spec == nil, !zshKnows, !word.hasPrefix("-"), !word.isEmpty || dirsOnly.contains(program) {
+                items += paths(word: word, pwd: line.pwd, dirsOnly: dirsOnly.contains(program), limit: limit)
+            }
         } else if word.contains("/") || !isCommand && (!word.isEmpty || dirsOnly.contains(program)) {
             items += paths(word: word, pwd: line.pwd, dirsOnly: !isCommand && dirsOnly.contains(program), limit: limit)
         }
@@ -341,7 +350,7 @@ enum CompletionEngine {
             node = next
             path.append(t)
         }
-        if word.hasPrefix("-") { return options(node.options, page: path.joined(separator: "-"), word: word, limit: limit) }
+        if word.hasPrefix("-") { return options(node.options, page: path.joined(separator: "-"), program: path[0], word: word, limit: limit) }
 
         var out: [Completion] = []
         let lower = word.lowercased()
@@ -368,6 +377,27 @@ enum CompletionEngine {
         return out.filter { seen.insert($0.text).inserted }
     }
 
+    /// What zsh's own completion system offers here (files and folders are left to `paths`).
+    private static func fromZsh(lineBefore: String, word: String, pwd: String, limit: Int) -> ([Completion], noFiles: Bool) {
+        let query = lineBefore + (word.hasPrefix("-") ? "-" : "")
+        guard let results = ZshCompletions.results(line: query, pwd: pwd) else { return ([], false) }
+        let fm = FileManager.default
+        func isFile(_ m: String) -> Bool {
+            let plain = m.hasSuffix("/") ? String(m.dropLast()) : m
+            return !m.hasPrefix("-") && fm.fileExists(atPath: plain.hasPrefix("/") ? plain : pwd + "/" + plain)
+        }
+        let sawFile = results.contains { isFile($0.0) }
+        var out: [Completion] = []
+        var seen = Set<String>()
+        for (match, desc) in results where match != word && match.hasPrefix(word) && seen.insert(match).inserted {
+            if isFile(match) { continue }
+            out.append(Completion(text: escape(match), display: match, kind: match.hasPrefix("-") ? .option : .subcommand,
+                                  note: desc.isEmpty ? nil : desc))
+            if out.count >= limit { break }
+        }
+        return (out, !results.isEmpty && !sawFile)
+    }
+
     private static func valueLabel(_ g: String) -> String {
         switch g {
         case "git-branches": "branch"
@@ -385,10 +415,15 @@ enum CompletionEngine {
     }
 
     /// Flags from the spec, then from the man page (`page` is like "git-commit").
-    private static func options(_ spec: [String: String], page: String, word: String, limit: Int) -> [Completion] {
+    private static func options(_ spec: [String: String], page: String, program: String, word: String, limit: Int) -> [Completion] {
         var all = spec.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 }
-        let known = Set(all.map(\.0))
-        all += (ManOptions.options(for: page) ?? []).filter { !known.contains($0.0) }
+        var known = Set(all.map(\.0))
+        let man = ManOptions.options(for: page)
+        all += (man ?? []).filter { !known.contains($0.0) }
+        known.formUnion(all.map(\.0))
+        if spec.isEmpty, page == program, let man, man.isEmpty {   // no man page: ask the tool itself
+            all += (HelpOptions.options(for: program) ?? []).filter { !known.contains($0.0) }
+        }
         let long = word.hasPrefix("--")
         let matches = all.filter { $0.0 != word && $0.0.hasPrefix(word) && (long || word.count > 1 || !$0.0.hasPrefix("--")) }
         return matches.prefix(limit).map {

@@ -171,7 +171,7 @@ enum ManOptions {
             DispatchQueue.main.async {
                 pending.remove(page)
                 cache[page] = found
-                if !found.isEmpty { onUpdate?() }
+                onUpdate?()   // even when empty: the next source (--help) can start
             }
         }
         return nil
@@ -231,6 +231,166 @@ enum ManOptions {
                 let flags = plain.matches(of: #/(?:^|[\s,"])(--?[A-Za-z0-9][A-Za-z0-9-]*)/#).map { String($0.1) }
                 if !flags.isEmpty { add(flags, description(after: line.hasPrefix(".TP") ? i + 1 : i)) }
             }
+        }
+        return out
+    }
+}
+
+// MARK: - zsh's own completion
+
+/// Asks zsh's completion system (the one behind Tab) what fits a line: runs capture.zsh, which loads
+/// compinit in a hidden zsh and records every match with its description. About 0.1 s per line; cached.
+enum ZshCompletions {
+    static var onUpdate: (() -> Void)?
+    static var fpath = ""
+    private static var cache: [String: (time: Date, values: [(String, String)])] = [:]
+    private static var running = Set<String>()
+    private static let queue = DispatchQueue(label: "gridterm.zsh", qos: .userInitiated, attributes: .concurrent)
+
+    /// nil until the answer arrives.
+    static func results(line: String, pwd: String) -> [(String, String)]? {
+        let key = pwd + "\u{1f}" + line
+        let cached = cache[key]
+        if (cached == nil || Date().timeIntervalSince(cached!.time) > 15), !running.contains(key) {
+            running.insert(key)
+            let fpath = (fpath.isEmpty ? "" : fpath + ":") + "/opt/homebrew/share/zsh/site-functions"
+            queue.async {
+                let values = compute(line: line, pwd: pwd, fpath: fpath)
+                DispatchQueue.main.async {
+                    running.remove(key)
+                    let changed = cache[key].map { $0.values.map(\.0) != values.map(\.0) } ?? true
+                    cache[key] = (Date(), values)
+                    if cache.count > 300 { cache = cache.filter { Date().timeIntervalSince($0.value.time) < 60 } }
+                    if changed { onUpdate?() }
+                }
+            }
+        }
+        return cached?.values
+    }
+
+    private static func compute(line: String, pwd: String, fpath: String) -> [(String, String)] {
+        let dir = ShellIntegration.directory
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-f", dir.appendingPathComponent("capture.zsh").path, fpath, dir.appendingPathComponent(".zcompdump").path, line]
+        p.currentDirectoryURL = URL(fileURLWithPath: pwd)
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = CommandIndex.shared.path
+        env["TERM"] = "dumb"
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        p.environment = env
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return [] }
+        let timer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: timer)
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        timer.cancel()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { row in
+            let parts = row.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            let match = parts[0].trimmingCharacters(in: .whitespaces)
+            guard !match.isEmpty else { return nil }
+            let desc = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+            return (match, desc.prefix(1).uppercased() + desc.dropFirst())
+        }
+    }
+}
+
+// MARK: - --help, the last resort
+
+/// Flags read from `<tool> --help`, only for tools with no spec, no zsh completion and no man page.
+/// The tool runs in an empty temporary folder with no input and no terminal, and is stopped after 1.5 s.
+enum HelpOptions {
+    static var onUpdate: (() -> Void)?
+    private static var cache: [String: [(String, String)]] = [:]
+    private static var pending = Set<String>()
+    private static let queue = DispatchQueue(label: "gridterm.help", qos: .userInitiated, attributes: .concurrent)
+    /// Tools that must not be run just to read their help.
+    private static let never: Set<String> = ["rm", "rmdir", "dd", "shutdown", "reboot", "halt", "sudo", "su", "login", "passwd",
+        "kill", "killall", "pkill", "launchctl", "diskutil", "newfs_apfs", "yes", "cat", "tee", "open", "osascript", "say",
+        "afplay", "caffeinate", "screencapture", "sleep", "logout", "exit", "srm", "shred", "truncate", "fdisk", "mkfs"]
+
+    static func options(for tool: String) -> [(String, String)]? {
+        if let c = cache[tool] { return c }
+        guard !pending.contains(tool), !never.contains(tool), CommandIndex.shared.kinds[tool] == .command,
+              let exe = CommandIndex.shared.path.split(separator: ":").map({ $0 + "/" + tool })
+                .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return nil }
+        pending.insert(tool)
+        queue.async {
+            let found = parse(run(exe))
+            DispatchQueue.main.async {
+                pending.remove(tool)
+                cache[tool] = found
+                if !found.isEmpty { onUpdate?() }
+            }
+        }
+        return nil
+    }
+
+    private static func run(_ exe: String) -> String {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("gridterm-help-" + UUID().uuidString)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = ["--help"]
+        p.currentDirectoryURL = tmp
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = CommandIndex.shared.path
+        env["TERM"] = "dumb"
+        env["NO_COLOR"] = "1"
+        env["PAGER"] = "cat"
+        env["GIT_PAGER"] = "cat"
+        p.environment = env
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = out
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return "" }
+        let timer = DispatchWorkItem { if p.isRunning { p.terminate(); kill(p.processIdentifier, SIGKILL) } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.5, execute: timer)
+        var data = Data()
+        while true {
+            let chunk = out.fileHandleForReading.availableData
+            if chunk.isEmpty || data.count > 400_000 { break }
+            data.append(chunk)
+        }
+        if p.isRunning { p.terminate() }
+        p.waitUntilExit()
+        timer.cancel()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Lines like "  -v, --verbose      Show more", with the description after two or more spaces.
+    static func parse(_ text: String) -> [(String, String)] {
+        let clean = text.replacingOccurrences(of: #"\u{1b}\[[0-9;]*[A-Za-z]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #".\u{8}"#, with: "", options: .regularExpression)
+        var out: [(String, String)] = []
+        var seen = Set<String>()
+        let lines = clean.split(separator: "\n").map(String.init)
+        for (i, line) in lines.enumerated() {
+            let lead = line.prefix(while: { $0 == " " || $0 == "\t" }).count
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard lead <= 16, t.hasPrefix("-"), t.count > 1 else { continue }
+            var head = t, desc = ""
+            if let r = t.range(of: #"\s{2,}|\t"#, options: .regularExpression) {
+                head = String(t[..<r.lowerBound])
+                desc = String(t[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+            }
+            let flags = head.matches(of: #/(?:^|[\s,|/])(--?[A-Za-z0-9][A-Za-z0-9_-]*)/#).map { String($0.1) }
+            if desc.isEmpty, i + 1 < lines.count {   // description on the next, deeper-indented line
+                let next = lines[i + 1]
+                let nextLead = next.prefix(while: { $0 == " " || $0 == "\t" }).count
+                let n = next.trimmingCharacters(in: .whitespaces)
+                if nextLead > lead, !n.hasPrefix("-") { desc = n }
+            }
+            if let dot = desc.range(of: #"\.(\s|$)"#, options: .regularExpression) { desc = String(desc[..<dot.lowerBound]) }
+            if desc.count > 90 { desc = String(desc.prefix(88)) + "…" }
+            desc = desc.prefix(1).uppercased() + desc.dropFirst()
+            for f in flags where seen.insert(f).inserted { out.append((f, desc)) }
         }
         return out
     }
