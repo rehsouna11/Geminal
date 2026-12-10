@@ -12,7 +12,10 @@ enum AppVersion {
               let text = try? String(contentsOf: url, encoding: .utf8) else { return out }
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
         let head: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.labelColor]
+        var skipping = false   // notes under "Unreleased" are not in this build's version yet
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("## ") { skipping = line == "## Unreleased" }
+            if skipping { continue }
             if line.hasPrefix("## ") {
                 if out.length > 0 { out.append(NSAttributedString(string: "\n", attributes: body)) }
                 out.append(NSAttributedString(string: line.dropFirst(3) + "\n", attributes: head))
