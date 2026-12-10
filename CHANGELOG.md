@@ -1,0 +1,23 @@
+# Changelog
+
+Versions follow MAJOR.MINOR.PATCH. Raise the version with `./version.sh patch|minor|major`.
+
+## 0.5.0 — 2026-12-10
+- Rows and columns follow the number of tiles: every arrangement for that count, remembered per count
+- Next / previous layout with ⌘L and ⇧⌘L
+
+## 0.4.0 — 2026-12-10
+- Collapsible tab sidebar (⌘\): every terminal lives there
+- Drag tabs into the grid, drag tiles back out; tiles keep running outside the grid
+- Swap tiles by dragging one onto another; ⌘1–⌘9 shows a tab
+
+## 0.3.0 — 2026-12-10
+- Theme engine reading VS Code color themes
+- Built-in community themes, themes from installed VS Code extensions, and a themes folder
+
+## 0.2.0 — 2026-12-10
+- English interface and English shell sessions
+- Reliable tile layout with draggable gaps
+
+## 0.1.0 — 2026-12-10
+- First version: terminals in a grid, zoom and close per tile
