@@ -27,3 +27,13 @@ cat > $APP/Info.plist <<PLIST
 PLIST
 codesign --force --sign - GridTerm.app
 echo "GridTerm $VERSION (build $BUILD)"
+
+# Install into /Applications (NO_INSTALL=1 skips). Copied beside the old one first, then swapped,
+# so a copy that is running keeps working until it is quit.
+if [ -z "$NO_INSTALL" ]; then
+  rm -rf /Applications/GridTerm.app.new
+  ditto GridTerm.app /Applications/GridTerm.app.new
+  rm -rf /Applications/GridTerm.app
+  mv /Applications/GridTerm.app.new /Applications/GridTerm.app
+  echo "Installed in /Applications. Quit GridTerm (⌘Q) and open it again to use this build."
+fi
