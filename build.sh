@@ -12,12 +12,14 @@ rm -f $APP/MacOS/GridTerm   # new file, so a running copy is not disturbed
 cp .build/release/GridTerm $APP/MacOS/
 cp -R .build/release/*.bundle $APP/Resources/ 2>/dev/null || true
 cp CHANGELOG.md $APP/Resources/
+cp icon/AppIcon.icns $APP/Resources/
 cat > $APP/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>GridTerm</string>
 <key>CFBundleIdentifier</key><string>local.gridterm</string>
 <key>CFBundleName</key><string>GridTerm</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
 <key>CFBundleVersion</key><string>$BUILD</string>

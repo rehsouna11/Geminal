@@ -4,6 +4,9 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+- App icon
+- 3 × 3 is the default for nine tiles; even grids are preferred
+- All layouts shown at once in the top bar (no menu), in the theme's text color
 - Every build installs itself into /Applications
 
 ## 0.6.0 — 2026-12-10

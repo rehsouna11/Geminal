@@ -53,7 +53,7 @@ struct TileLayout: Equatable {
         // Tiles across vs. down, as if the window were 3 wide by 2 high.
         let across = transposed ? count : longest, down = transposed ? longest : count
         let shape = abs(log((3.0 / across) / (2.0 / down)))
-        let uneven = Double(Set(lines).count - 1) * 0.15 + (lines.first! < lines.last! ? 0.05 : 0)
+        let uneven = Double(Set(lines).count - 1) * 0.5 + (lines.first! < lines.last! ? 0.05 : 0)
         return shape + uneven + (transposed ? 0.01 : 0)
     }
 

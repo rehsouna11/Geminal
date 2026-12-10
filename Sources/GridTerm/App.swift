@@ -336,9 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var root: RootView!
     private var sessions: [Pane] = []   // every terminal, in sidebar order
     private var tiled: [Pane] = []      // the ones in the grid, in grid order
-    private var layoutPicker: NSSegmentedControl!
-    private var shownOptions: [TileLayout] = []
-    private let maxInline = 7
+    private let layoutBar = LayoutBar()
+    private var barButtons: [NSButton] = []
     private var zoomed: Pane?
     private var focus: NSKeyValueObservation?
     private var library = ThemeLibrary.load()
@@ -354,10 +353,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titlebarAppearsTransparent = true
 
         let toggle = iconButton("sidebar.left", "Toggle Sidebar ⌘\\", self, #selector(toggleSidebar))
-        layoutPicker = NSSegmentedControl(images: [], trackingMode: .selectOne, target: self, action: #selector(layoutPicked))
+        layoutBar.onPick = { [weak self] in self?.choose($0) }
         let add = iconButton("plus", "New Terminal ⌘T", self, #selector(addPane))
 
-        root = RootView(toggle: toggle, center: layoutPicker, trailing: add, sidebar: sidebar, tiles: container)
+        barButtons = [toggle, add]
+        root = RootView(toggle: toggle, center: layoutBar, trailing: add, sidebar: sidebar, tiles: container)
         root.sidebarVisible = prefs.object(forKey: "sidebar") as? Bool ?? true
         window.contentView = root
         window.setContentSize(NSSize(width: 1200, height: 760))
@@ -495,6 +495,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         root.layer?.backgroundColor = t.chrome.cgColor
         root.divider = t.foreground.withAlphaComponent(0.1)
         container.theme = t
+        layoutBar.theme = t
+        barButtons.forEach { $0.contentTintColor = t.muted }
         sessions.forEach { $0.apply(t) }
         markActive()
         buildThemeMenu()
@@ -556,49 +558,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         relayout(focus: activePane)
     }
 
-    /// Shows the arrangements possible for the current number of tiles.
+    /// Shows every arrangement possible for the current number of tiles.
     private func updateLayoutPicker(count n: Int, current: TileLayout) {
-        let all = TileLayout.options(for: n)
-        var inline = Array(all.prefix(maxInline))
-        if !inline.contains(current) { inline[inline.count - 1] = current }
-        let overflow = all.count > inline.count
-        if inline != shownOptions || layoutPicker.segmentCount != inline.count + (overflow ? 1 : 0) {
-            shownOptions = inline
-            layoutPicker.segmentCount = inline.count + (overflow ? 1 : 0)
-            for (i, l) in inline.enumerated() {
-                layoutPicker.setImage(l.icon(), forSegment: i)
-                layoutPicker.setToolTip(l.label, forSegment: i)
-                layoutPicker.setWidth(34, forSegment: i)
-            }
-            if overflow {
-                layoutPicker.setImage(NSImage(systemSymbolName: "ellipsis", accessibilityDescription: "More layouts"), forSegment: inline.count)
-                layoutPicker.setToolTip("All \(all.count) layouts", forSegment: inline.count)
-                layoutPicker.setWidth(28, forSegment: inline.count)
-            }
-            root?.needsLayout = true
-        }
-        layoutPicker.selectedSegment = inline.firstIndex(of: current) ?? -1
-        layoutPicker.isHidden = n < 2
+        layoutBar.set(TileLayout.options(for: n), current: current)
+        layoutBar.isHidden = n < 2
+        root?.needsLayout = true
     }
 
-    @objc private func layoutPicked(_ s: NSSegmentedControl) {
-        if s.selectedSegment < shownOptions.count { return choose(shownOptions[s.selectedSegment]) }
-        // "…": every layout for this count.
-        let n = (zoomed.map { _ in 1 }) ?? tiled.count
-        let menu = NSMenu()
-        for l in TileLayout.options(for: n) {
-            let item = menu.addItem(withTitle: l.label, action: #selector(layoutMenuPicked), keyEquivalent: "")
-            item.target = self
-            item.representedObject = l.id
-            item.image = l.icon()
-            item.state = l == layout(for: n) ? .on : .off
-        }
-        relayout(focus: activePane)   // restore the selected segment
-        menu.popUp(positioning: nil, at: NSPoint(x: s.bounds.maxX - 28, y: s.bounds.maxY + 4), in: s)
-    }
-    @objc private func layoutMenuPicked(_ item: NSMenuItem) {
-        if let id = item.representedObject as? String, let l = TileLayout(id: id) { choose(l) }
-    }
     @objc private func cycleLayout(_ item: NSMenuItem) {
         let n = zoomed == nil ? tiled.count : 1
         let all = TileLayout.options(for: n)
@@ -681,7 +647,9 @@ final class RootView: NSView {
         let c = center.fittingSize, t = toggle.fittingSize, a = trailing.fittingSize
         let barHeight = max(c.height, 22) + 12
         toggle.frame = NSRect(x: 12, y: (barHeight - t.height) / 2, width: t.width, height: t.height)
-        center.frame = NSRect(x: (bounds.width - c.width) / 2, y: (barHeight - c.height) / 2, width: c.width, height: c.height)
+        let room = max(0, bounds.width - 2 * (max(t.width, a.width) + 36))
+        let cw = min(c.width, room)
+        center.frame = NSRect(x: (bounds.width - cw) / 2, y: (barHeight - c.height) / 2, width: cw, height: c.height)
         trailing.frame = NSRect(x: bounds.width - a.width - 12, y: (barHeight - a.height) / 2, width: a.width, height: a.height)
         let side = sidebarVisible ? sidebarWidth : 0
         sidebar.frame = NSRect(x: 0, y: barHeight, width: side, height: bounds.height - barHeight)
@@ -838,4 +806,65 @@ final class TileView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) { drag = nil }
+}
+
+/// Every layout for the current tile count as a row of small icons in the theme's text color.
+/// When the window is too narrow the least balanced ones are left out, never the selected one.
+final class LayoutBar: NSView {
+    var onPick: ((TileLayout) -> Void)?
+    var theme = BuiltInThemes.all[0] { didSet { restyle() } }
+    private var options: [TileLayout] = []
+    private var current: TileLayout?
+    private var buttons: [NSButton] = []
+    private let cell: CGFloat = 30, gap: CGFloat = 2, height: CGFloat = 24
+
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: max(0, CGFloat(options.count) * (cell + gap) - gap), height: height)
+    }
+    override var fittingSize: NSSize { intrinsicContentSize }
+
+    func set(_ newOptions: [TileLayout], current: TileLayout) {
+        if newOptions != options {
+            options = newOptions
+            buttons.forEach { $0.removeFromSuperview() }
+            buttons = options.enumerated().map { i, l in
+                let b = NSButton(image: l.icon(), target: self, action: #selector(picked))
+                b.isBordered = false
+                b.imageScaling = .scaleNone
+                b.toolTip = l.label
+                b.tag = i
+                b.wantsLayer = true
+                b.layer?.cornerRadius = 5
+                addSubview(b)
+                return b
+            }
+            invalidateIntrinsicContentSize()
+        }
+        self.current = current
+        restyle()
+        needsLayout = true
+    }
+
+    private func restyle() {
+        for (i, b) in buttons.enumerated() {
+            let selected = options[i] == current
+            b.contentTintColor = selected ? theme.foreground : theme.muted
+            b.layer?.backgroundColor = selected ? theme.foreground.withAlphaComponent(0.12).cgColor : nil
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let fit = max(1, Int((bounds.width + gap) / (cell + gap)))
+        var visible = Array(0..<min(fit, options.count))
+        if let c = current, let ci = options.firstIndex(of: c), !visible.contains(ci), !visible.isEmpty { visible[visible.count - 1] = ci }
+        buttons.forEach { $0.isHidden = true }
+        for (slot, i) in visible.sorted().enumerated() {
+            buttons[i].isHidden = false
+            buttons[i].frame = NSRect(x: CGFloat(slot) * (cell + gap), y: 0, width: cell, height: height)
+        }
+    }
+
+    @objc private func picked(_ b: NSButton) { onPick?(options[b.tag]) }
 }

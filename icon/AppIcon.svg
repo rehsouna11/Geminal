@@ -1,0 +1,94 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <title>Terminal Grid</title>
+  <desc>A dark terminal window with a white prompt and a purple four-tile grid badge, on a square background.</desc>
+  <defs>
+    <linearGradient id="background" x1="146" y1="9" x2="842" y2="1040" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1b1d2a"></stop>
+      <stop offset=".57" stop-color="#10111c"></stop>
+      <stop offset="1" stop-color="#06070c"></stop>
+    </linearGradient>
+    <radialGradient id="ambient" cx="331" cy="904" r="650" gradientUnits="userSpaceOnUse" gradientTransform="translate(0 425) scale(1 .53)">
+      <stop stop-color="#22253a" stop-opacity=".29"></stop>
+      <stop offset="1" stop-color="#22253a" stop-opacity="0"></stop>
+    </radialGradient>
+    <radialGradient id="window-shadow">
+      <stop offset=".46" stop-color="#000" stop-opacity=".8"></stop>
+      <stop offset="1" stop-color="#000" stop-opacity="0"></stop>
+    </radialGradient>
+    <linearGradient id="window-rim" x1="240" y1="153" x2="470" y2="804" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#77788b"></stop>
+      <stop offset=".28" stop-color="#404152"></stop>
+      <stop offset="1" stop-color="#222235"></stop>
+    </linearGradient>
+    <linearGradient id="screen" x1="216" y1="306" x2="586" y2="804" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#181920"></stop>
+      <stop offset=".56" stop-color="#111118"></stop>
+      <stop offset="1" stop-color="#060609"></stop>
+    </linearGradient>
+    <linearGradient id="titlebar" x1="240" y1="147" x2="315" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5b5c70"></stop>
+      <stop offset=".32" stop-color="#444556"></stop>
+      <stop offset=".69" stop-color="#353646"></stop>
+    </linearGradient>
+    <linearGradient id="prompt" x1="203" y1="369" x2="529" y2="601" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f6f6f7"></stop>
+      <stop offset="1" stop-color="#ebebed"></stop>
+    </linearGradient>
+    <linearGradient id="badge-rim" x1="636" y1="514" x2="811" y2="898" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6b6c80"></stop>
+      <stop offset=".24" stop-color="#454759"></stop>
+      <stop offset="1" stop-color="#212234"></stop>
+    </linearGradient>
+    <linearGradient id="badge-face" x1="620" y1="520" x2="842" y2="852" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4c4d60"></stop>
+      <stop offset=".53" stop-color="#303143"></stop>
+      <stop offset="1" stop-color="#1e1f30"></stop>
+    </linearGradient>
+    <linearGradient id="tile-light" x2=".74" y2="1">
+      <stop stop-color="#c1a5f8"></stop>
+      <stop offset="1" stop-color="#a17bf7"></stop>
+    </linearGradient>
+    <linearGradient id="tile-lilac" x2=".77" y2="1">
+      <stop stop-color="#aa91fa"></stop>
+      <stop offset="1" stop-color="#8468fc"></stop>
+    </linearGradient>
+    <linearGradient id="tile-violet" x2=".77" y2="1">
+      <stop stop-color="#a77bf8"></stop>
+      <stop offset="1" stop-color="#8457f6"></stop>
+    </linearGradient>
+    <linearGradient id="tile-indigo" x2=".77" y2="1">
+      <stop stop-color="#906cf8"></stop>
+      <stop offset="1" stop-color="#6946f4"></stop>
+    </linearGradient>
+  </defs>
+  <g id="square-background">
+    <rect width="1024" height="1024" fill="url(#background)"></rect>
+    <rect width="1024" height="1024" fill="url(#ambient)"></rect>
+  </g>
+  <g id="terminal-window">
+    <ellipse cx="506" cy="735" rx="471" ry="174" fill="url(#window-shadow)"></ellipse>
+    <rect x="103" y="161" width="818" height="632" rx="120" fill="url(#window-rim)"></rect>
+    <rect x="111" y="169" width="802" height="614" rx="111" fill="url(#screen)"></rect>
+    <path d="M111 316v-36a111 111 0 0 1 111-111h580a111 111 0 0 1 111 111v36Z" fill="url(#titlebar)"></path>
+    <g id="window-controls">
+      <circle cx="223" cy="245.5" r="35.5" fill="#ff5657"></circle>
+      <circle cx="323" cy="245.5" r="35.5" fill="#ffb623"></circle>
+      <circle cx="422.5" cy="245.5" r="35.5" fill="#40da75"></circle>
+    </g>
+    <g id="terminal-prompt" fill="none" stroke="url(#prompt)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m226 403 102 86-102 83" stroke-width="61.5"></path>
+      <path d="M390 558.5h139.5" stroke-width="43.5"></path>
+    </g>
+  </g>
+  <g id="grid-badge">
+    <ellipse cx="777" cy="883" rx="241" ry="111" fill="url(#window-shadow)"></ellipse>
+    <rect x="575" y="511" width="395" height="392.5" rx="110" fill="url(#badge-rim)"></rect>
+    <rect x="580.5" y="517" width="386" height="383" rx="104.5" fill="url(#badge-face)"></rect>
+    <g id="grid-tiles">
+      <rect x="643" y="577" width="119.5" height="117.2" rx="32" fill="url(#tile-light)"></rect>
+      <rect x="787.2" y="577" width="118.5" height="117.2" rx="32" fill="url(#tile-lilac)"></rect>
+      <rect x="643" y="718.3" width="119.5" height="117.5" rx="32" fill="url(#tile-violet)"></rect>
+      <rect x="787.2" y="718.5" width="118.5" height="117.3" rx="32" fill="url(#tile-indigo)"></rect>
+    </g>
+  </g>
+</svg>
