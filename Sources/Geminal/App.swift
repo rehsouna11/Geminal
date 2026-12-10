@@ -2,8 +2,8 @@ import AppKit
 import SwiftTerm
 
 /// Settings. Test runs (GEMINAL_SNAPSHOT) use their own store so they never touch the user's choices.
-let prefs: UserDefaults = ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] == nil
-    ? .standard : UserDefaults(suiteName: "local.geminal.test")!
+let testMode = ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] != nil || ProcessInfo.processInfo.environment["GEMINAL_DEMO"] != nil
+let prefs: UserDefaults = testMode ? UserDefaults(suiteName: "local.geminal.test")! : .standard
 
 extension NSPasteboard.PasteboardType {
     /// A terminal being dragged between the sidebar and the grid.
@@ -114,6 +114,7 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
         env["LC_ALL"] = "en_US.UTF-8"
         env["LANGUAGE"] = "en"
         let shell = env["SHELL"] ?? "/bin/zsh"
+        if let demo = env["GEMINAL_DEMO_ZDOTDIR"] { env["ZDOTDIR"] = demo }   // README recordings: a neutral prompt and history
         if let channel = ShellChannel(id: id) {
             self.channel = channel
             channel.onMessage = { [weak self] in self?.receive($0) }
@@ -269,6 +270,14 @@ final class Pane: NSView, LocalProcessTerminalViewDelegate, NSDraggingSource {
     func setFont(_ font: NSFont) {
         terminal.font = font
         needsLayout = true
+    }
+
+    // Used by the README recordings (Demo.swift).
+    func demoType(_ s: String) { terminal.send(data: Array(s.utf8)[...]) }
+    func demoAccept() { accept(completionMenu.selected) }
+    func demoMove(_ step: Int) { completionMenu.move(step); navigated = true }
+    func demoPick(_ text: String) {
+        if let i = completionMenu.items.firstIndex(where: { $0.display == text || $0.text == text }) { accept(i) }
     }
 
     func shutdown() {
@@ -484,7 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var autocompleteItem: NSMenuItem?
     private lazy var settingsWindow = SettingsWindow()
     private var terminating = false
-    private let snapshotMode = ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] != nil
+    private let snapshotMode = testMode
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellIntegration.install()
@@ -528,7 +537,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.makeKeyAndOrderFront(nil)
         focus = window.observe(\.firstResponder) { [weak self] _, _ in self?.markActive() }
-        if !snapshotMode || env["GEMINAL_RESTORE"] != nil, Settings.restoreSession, restoreSession() {} else { addPane() }
+        if let dir = env["GEMINAL_DEMO_DIR"] {
+            tile(makePane(directory: dir), at: nil)
+        } else if !snapshotMode || env["GEMINAL_RESTORE"] != nil, Settings.restoreSession, restoreSession() {} else { addPane() }
+        if let scenario = env["GEMINAL_DEMO"], let out = env["GEMINAL_DEMO_OUT"] { runDemo(scenario, to: URL(fileURLWithPath: out)) }
         NSApp.activate(ignoringOtherApps: true)
         AppVersion.announceIfUpdated()
 
@@ -549,11 +561,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let shown = env["GEMINAL_SETTINGS"] != nil ? self.settingsWindow.window! : self.window!
                 let v = shown.contentView!.superview!
                 let scale = shown.backingScaleFactor
-                let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * scale), pixelsHigh: Int(v.bounds.height * scale),
-                                           bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-                rep.size = v.bounds.size
-                if let ctx = NSGraphicsContext(bitmapImageRep: rep)?.cgContext, let layer = v.layer { layer.render(in: ctx) }
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                _ = scale
+                if let rep = Capture.image(of: v) { try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
                 NSApp.terminate(nil)
             }
         }
@@ -1123,5 +1132,190 @@ enum Autocomplete {
     static var enabled: Bool {
         get { prefs.object(forKey: "autocomplete") as? Bool ?? true }
         set { prefs.set(newValue, forKey: "autocomplete") }
+    }
+}
+
+/// Pictures of a view, terminals included (they draw with Core Graphics, which layer.render misses).
+enum Capture {
+    static func image(of v: NSView) -> NSBitmapImageRep? {
+        guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return nil }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        guard let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return rep }
+        let scale = CGFloat(rep.pixelsWide) / max(v.bounds.width, 1)
+        func walk(_ view: NSView) {
+            for sub in view.subviews where !sub.isHidden {
+                if let term = sub as? TerminalView {
+                    let r = sub.convert(sub.bounds, to: v)
+                    let rect = NSRect(x: r.minX, y: v.isFlipped ? v.bounds.height - r.maxY : r.minY, width: r.width, height: r.height)
+                    guard let off = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(r.width * scale), pixelsHigh: Int(r.height * scale),
+                                                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+                          let offCtx = NSGraphicsContext(bitmapImageRep: off) else { continue }
+                    off.size = r.size
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = offCtx
+                    let t = NSAffineTransform()   // the bitmap context counts pixels: draw at the screen's scale
+                    if sub.isFlipped {
+                        t.translateX(by: 0, yBy: r.height * scale)
+                        t.scaleX(by: scale, yBy: -scale)
+                    } else {
+                        t.scaleX(by: scale, yBy: scale)
+                    }
+                    t.concat()
+                    sub.draw(sub.bounds)
+                    NSGraphicsContext.restoreGraphicsState()
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = ctx
+                    term.nativeBackgroundColor.setFill()
+                    rect.fill()
+                    off.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                walk(sub)
+            }
+        }
+        walk(v)
+        // Views drawn over terminals (the completion menu) go on top again.
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        func overlays(_ view: NSView) {
+            for sub in view.subviews where !sub.isHidden {
+                if sub is CompletionMenu, let m = sub.bitmapImageRepForCachingDisplay(in: sub.bounds) {
+                    sub.cacheDisplay(in: sub.bounds, to: m)
+                    let r = sub.convert(sub.bounds, to: v)
+                    let rect = NSRect(x: r.minX, y: v.isFlipped ? v.bounds.height - r.maxY : r.minY, width: r.width, height: r.height)
+                    m.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
+                }
+                overlays(sub)
+            }
+        }
+        overlays(v)
+        NSGraphicsContext.restoreGraphicsState()
+        return rep
+    }
+}
+
+// MARK: - README recordings
+
+/// Scripted tours recorded to GIF: GEMINAL_DEMO=grid|autocomplete|themes GEMINAL_DEMO_OUT=file.gif (see demo/record.sh).
+extension AppDelegate {
+    func runDemo(_ scenario: String, to url: URL) {
+        let recorder = GifRecorder(view: window.contentView!.superview!, width: 1100, fps: 10)
+        var t = 0.0
+        func at(_ dt: Double, _ f: @escaping () -> Void) { t += dt; DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: f) }
+        func type(_ p: @escaping () -> Pane?, _ s: String, speed: Double = 0.07) { for ch in s { at(speed) { p()?.demoType(String(ch)) } } }
+        func cycle() { let item = NSMenuItem(); item.tag = 1; cycleLayout(item) }
+        let first = { self.sessions.first }
+        let nth = { (i: Int) in { self.sessions.indices.contains(i) ? self.sessions[i] : nil } }
+
+        at(1.5) { recorder.start() }
+        switch scenario {
+        case "grid":
+            at(0.6) {}
+            type(first, "git log --oneline -5\r")
+            at(1.2) { self.addPane() }
+            at(1.3) {}
+            type(nth(1), "ls -lhgo\r")
+            at(1.0) { self.addPane() }
+            at(1.3) {}
+            type(nth(2), "cal\r")
+            at(1.0) { self.addPane() }
+            at(1.3) {}
+            type(nth(3), "sw_vers\r")
+            at(1.6) { cycle() }
+            at(1.3) { cycle() }
+            at(1.3) { cycle() }
+            at(1.3) { cycle() }
+            at(1.4) { if let p = nth(1)() { self.toggleZoom(p) } }
+            at(1.6) { if let p = nth(1)() { self.toggleZoom(p) } }
+            at(1.2) { if let p = nth(3)() { self.untile(p) } }
+            at(1.4) { if let p = nth(3)() { self.show(p) } }
+            at(1.6) {}
+        case "autocomplete":
+            at(0.6) {}
+            type(first, "gi", speed: 0.15)
+            at(1.4) {}
+            type(first, "t ", speed: 0.15)
+            at(1.8) {}
+            type(first, "ch", speed: 0.15)
+            at(1.2) { first()?.demoPick("checkout") }
+            at(1.6) { first()?.demoMove(1) }
+            at(0.8) { first()?.demoAccept() }
+            at(1.0) { first()?.demoType("\r") }
+            at(1.2) {}
+            type(first, "npm run ", speed: 0.1)
+            at(1.4) { first()?.demoMove(1) }
+            at(0.5) { first()?.demoMove(1) }
+            at(0.6) { first()?.demoAccept() }
+            at(1.0) { first()?.demoType("\u{15}") }
+            type(first, "ls -", speed: 0.15)
+            at(2.2) { first()?.demoType("\u{15}") }
+            type(first, "cd sr", speed: 0.15)
+            at(1.3) { first()?.demoPick("src/") }
+            at(0.6) { first()?.demoType("\r") }
+            at(1.2) {}
+        case "themes":
+            at(0.4) {}
+            type(first, "git log --oneline -5\r", speed: 0.06)
+            at(0.8) { self.addPane() }
+            at(1.0) {}
+            type(nth(1), "ls -lhgo\r", speed: 0.06)
+            at(0.8) { self.addPane() }
+            at(1.0) {}
+            type(nth(2), "cal\r", speed: 0.06)
+            at(0.8) { self.addPane() }
+            at(1.0) {}
+            type(nth(3), "sw_vers\r", speed: 0.06)
+            for name in ["Dracula", "Catppuccin Mocha", "GitHub Light", "Nord", "One Dark Pro", "Tokyo Night"] {
+                at(1.5) { if let th = self.library.all.first(where: { $0.name == name }) { self.applyTheme(th) } }
+            }
+            at(1.5) {}
+        default: break
+        }
+        at(0.1) {
+            recorder.finish(to: url)
+            NSApp.terminate(nil)
+        }
+    }
+}
+
+/// Grabs the window a few times a second and writes an animated GIF; repeated frames just lengthen the previous one.
+final class GifRecorder {
+    private let view: NSView, width: CGFloat, fps: Double
+    private var frames: [(image: CGImage, delay: Double)] = []
+    private var last: Data?
+    private var timer: Timer?
+
+    init(view: NSView, width: CGFloat, fps: Double) { self.view = view; self.width = width; self.fps = fps }
+
+    func start() {
+        grab()
+        timer = Timer.scheduledTimer(withTimeInterval: 1 / fps, repeats: true) { [weak self] _ in self?.grab() }
+    }
+
+    private func grab() {
+        guard let rep = Capture.image(of: view), let full = rep.cgImage else { return }
+        let h = (CGFloat(full.height) * width / CGFloat(full.width)).rounded()
+        guard let ctx = CGContext(data: nil, width: Int(width), height: Int(h), bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+        ctx.interpolationQuality = .high
+        ctx.draw(full, in: CGRect(x: 0, y: 0, width: width, height: h))
+        guard let image = ctx.makeImage(), let data = image.dataProvider?.data as Data? else { return }
+        if data == last, !frames.isEmpty { frames[frames.count - 1].delay += 1 / fps; return }
+        last = data
+        frames.append((image, 1 / fps))
+    }
+
+    func finish(to url: URL) {
+        timer?.invalidate()
+        grab()
+        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, "com.compuserve.gif" as CFString, frames.count, nil) else { return }
+        CGImageDestinationSetProperties(dest, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        for (i, f) in frames.enumerated() {
+            let delay = i == frames.count - 1 ? max(f.delay, 2.5) : f.delay   // rest on the last frame
+            CGImageDestinationAddImage(dest, f.image, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay,
+                                                                                    kCGImagePropertyGIFUnclampedDelayTime: delay]] as CFDictionary)
+        }
+        CGImageDestinationFinalize(dest)
     }
 }

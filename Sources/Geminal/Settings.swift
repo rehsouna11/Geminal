@@ -167,7 +167,7 @@ final class SettingsWindow: NSWindowController {
 enum Migration {
     static func fromGridTerm() {
         let d = UserDefaults.standard
-        guard ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] == nil, !d.bool(forKey: "migrated.gridterm") else { return }
+        guard !testMode, !d.bool(forKey: "migrated.gridterm") else { return }
         if let old = d.persistentDomain(forName: "local.gridterm") {
             for (key, value) in old where d.object(forKey: key) == nil {
                 if key == "theme", let id = value as? String {

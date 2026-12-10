@@ -4,6 +4,8 @@ Versions follow MAJOR.MINOR.PATCH. Add one line per change under Unreleased whil
 `./version.sh patch|minor|major` turns it into the next version, commits and tags it.
 
 ## Unreleased
+- README with GIFs of the grid, autocomplete and themes; `demo/record.sh` re-records them with a throwaway project
+- Window snapshots now include terminal contents
 - Tokyo Night is the theme on first launch
 - Renamed to Geminal; settings, saved tabs and ~/.config/gridterm carry over
 - Settings window (⌘,): font, size, theme, where new terminals open, autocomplete, reopening tabs
