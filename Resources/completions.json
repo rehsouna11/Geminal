@@ -1,5 +1,5 @@
 {
-  "_format": "command -> { description, subcommands: {name: node}, options: {flag: description}, args: kind or [kinds] }. Kinds: files, folders, commands, none, or a generator: git-branches, git-remotes, git-tags, git-changed, npm-scripts, make-targets, ssh-hosts, brew-installed, docker-containers, docker-images. Without args, a command with subcommands takes none and one without takes files. Put your own in ~/.config/gridterm/completions/*.json.",
+  "_format": "command -> { description, subcommands: {name: node}, options: {flag: description}, args: kind or [kinds] }. Kinds: files, folders, commands, none, or a generator: git-branches, git-remotes, git-tags, git-changed, npm-scripts, make-targets, ssh-hosts, brew-installed, docker-containers, docker-images. Without args, a command with subcommands takes none and one without takes files. Put your own in ~/.config/geminal/completions/*.json.",
 
   "cd": { "args": "folders" },
   "pushd": { "args": "folders" },

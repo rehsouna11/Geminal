@@ -38,7 +38,7 @@ enum Settings {
     }()
 }
 
-/// GridTerm ▸ Settings… (⌘,). Every change applies at once.
+/// Geminal ▸ Settings… (⌘,). Every change applies at once.
 final class SettingsWindow: NSWindowController {
     var onFont: (() -> Void)?
     var onTheme: ((Theme) -> Void)?
@@ -161,4 +161,28 @@ final class SettingsWindow: NSWindowController {
     @objc private func autoChanged() { Autocomplete.enabled = autoBox.state == .on; onAutocomplete?() }
     @objc private func restoreChanged() { Settings.restoreSession = restoreBox.state == .on }
     @objc private func newTabChanged() { Settings.newTabsInCurrentFolder = newTabPopup.indexOfSelectedItem == 0 }
+}
+
+/// Geminal was called GridTerm: carry over its settings, saved tabs and theme/completion folders once.
+enum Migration {
+    static func fromGridTerm() {
+        let d = UserDefaults.standard
+        guard ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] == nil, !d.bool(forKey: "migrated.gridterm") else { return }
+        if let old = d.persistentDomain(forName: "local.gridterm") {
+            for (key, value) in old where d.object(forKey: key) == nil {
+                if key == "theme", let id = value as? String {
+                    d.set(id.replacingOccurrences(of: "GridTerm Dark", with: "Geminal Dark"), forKey: key)
+                } else {
+                    d.set(value, forKey: key)
+                }
+            }
+        }
+        let fm = FileManager.default
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let oldConfig = home.appendingPathComponent(".config/gridterm"), newConfig = home.appendingPathComponent(".config/geminal")
+        if fm.fileExists(atPath: oldConfig.path), !fm.fileExists(atPath: newConfig.path) {
+            try? fm.moveItem(at: oldConfig, to: newConfig)
+        }
+        d.set(true, forKey: "migrated.gridterm")
+    }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// zsh integration. GridTerm starts zsh with its own ZDOTDIR whose startup files load the user's own
+/// zsh integration. Geminal starts zsh with its own ZDOTDIR whose startup files load the user's own
 /// files unchanged, then add hooks that report what is being typed. The user's dotfiles are never edited.
 ///
 /// The shell writes to a FIFO, one message per line, fields split by \u{1f}:
@@ -9,7 +9,7 @@ import Foundation
 ///   I histfile path aliases functions builtins   (lists split by \u{1e})
 enum ShellIntegration {
     static let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("GridTerm/zsh")
+        .appendingPathComponent("Geminal/zsh")
 
     /// Writes the startup files. Called at every launch so they match this build.
     static func install() {
@@ -22,64 +22,64 @@ enum ShellIntegration {
     /// Environment that turns the integration on for one shell.
     static func environment(shell: String, fifo: String, base: [String: String]) -> [String: String] {
         guard (shell as NSString).lastPathComponent == "zsh" else { return [:] }
-        return ["GRIDTERM_USER_ZDOTDIR": base["ZDOTDIR"] ?? NSHomeDirectory(),
+        return ["GEMINAL_USER_ZDOTDIR": base["ZDOTDIR"] ?? NSHomeDirectory(),
                 "ZDOTDIR": directory.path,
-                "GRIDTERM_FIFO": fifo]
+                "GEMINAL_FIFO": fifo]
     }
 
     private static let files: [String: String] = [
         ".zshenv": #"""
-        # GridTerm: load the user's .zshenv, then keep GridTerm's directory for the next startup files.
-        _gridterm_dir=$ZDOTDIR
-        ZDOTDIR=${GRIDTERM_USER_ZDOTDIR:-$HOME}
+        # Geminal: load the user's .zshenv, then keep Geminal's directory for the next startup files.
+        _geminal_dir=$ZDOTDIR
+        ZDOTDIR=${GEMINAL_USER_ZDOTDIR:-$HOME}
         [[ -r $ZDOTDIR/.zshenv ]] && source $ZDOTDIR/.zshenv
-        GRIDTERM_USER_ZDOTDIR=$ZDOTDIR
-        ZDOTDIR=$_gridterm_dir
+        GEMINAL_USER_ZDOTDIR=$ZDOTDIR
+        ZDOTDIR=$_geminal_dir
         """#,
         ".zprofile": #"""
-        _gridterm_dir=$ZDOTDIR; ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
+        _geminal_dir=$ZDOTDIR; ZDOTDIR=$GEMINAL_USER_ZDOTDIR
         [[ -r $ZDOTDIR/.zprofile ]] && source $ZDOTDIR/.zprofile
-        ZDOTDIR=$_gridterm_dir
+        ZDOTDIR=$_geminal_dir
         """#,
         ".zshrc": #"""
-        _gridterm_dir=$ZDOTDIR; ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
-        # /etc/zshrc saw GridTerm's directory; keep history in the user's usual file.
-        [[ $HISTFILE == $_gridterm_dir/* ]] && HISTFILE=$ZDOTDIR/.zsh_history
+        _geminal_dir=$ZDOTDIR; ZDOTDIR=$GEMINAL_USER_ZDOTDIR
+        # /etc/zshrc saw Geminal's directory; keep history in the user's usual file.
+        [[ $HISTFILE == $_geminal_dir/* ]] && HISTFILE=$ZDOTDIR/.zsh_history
         [[ -r $ZDOTDIR/.zshrc ]] && source $ZDOTDIR/.zshrc
-        ZDOTDIR=$_gridterm_dir
-        source $_gridterm_dir/gridterm.zsh
+        ZDOTDIR=$_geminal_dir
+        source $_geminal_dir/geminal.zsh
         """#,
         ".zlogin": #"""
-        ZDOTDIR=$GRIDTERM_USER_ZDOTDIR
+        ZDOTDIR=$GEMINAL_USER_ZDOTDIR
         [[ -r $ZDOTDIR/.zlogin ]] && source $ZDOTDIR/.zlogin
-        unset _gridterm_dir
+        unset _geminal_dir
         """#,
-        "gridterm.zsh": #"""
-        # GridTerm shell integration: reports the line being typed, for autocomplete.
-        [[ -o interactive && -n $GRIDTERM_FIFO && -p $GRIDTERM_FIFO ]] || return 0
-        exec {_gridterm_fd}>>$GRIDTERM_FIFO || return 0
-        typeset -g _gridterm_us=$'\x1f' _gridterm_rs=$'\x1e' _gridterm_path=
-        _gridterm_send() { print -rn -u $_gridterm_fd -- "$1"$'\n' 2>/dev/null }
-        _gridterm_line() { _gridterm_send "L$_gridterm_us$CURSOR$_gridterm_us$PWD$_gridterm_us${BUFFER//$'\n'/$_gridterm_rs}" }
-        _gridterm_finish() { _gridterm_send "F$_gridterm_us${BUFFER//$'\n'/$_gridterm_rs}" }
-        _gridterm_info() {
-          [[ $PATH == $_gridterm_path ]] && return
-          _gridterm_path=$PATH
-          local rs=$_gridterm_rs
-          _gridterm_send "I$_gridterm_us$HISTFILE$_gridterm_us$PATH$_gridterm_us${(pj:$rs:)${(k)aliases}}$_gridterm_us${(pj:$rs:)${${(k)functions}:#_*}}$_gridterm_us${(pj:$rs:)${(k)builtins}}$_gridterm_us${(pj.:.)fpath}"
+        "geminal.zsh": #"""
+        # Geminal shell integration: reports the line being typed, for autocomplete.
+        [[ -o interactive && -n $GEMINAL_FIFO && -p $GEMINAL_FIFO ]] || return 0
+        exec {_geminal_fd}>>$GEMINAL_FIFO || return 0
+        typeset -g _geminal_us=$'\x1f' _geminal_rs=$'\x1e' _geminal_path=
+        _geminal_send() { print -rn -u $_geminal_fd -- "$1"$'\n' 2>/dev/null }
+        _geminal_line() { _geminal_send "L$_geminal_us$CURSOR$_geminal_us$PWD$_geminal_us${BUFFER//$'\n'/$_geminal_rs}" }
+        _geminal_finish() { _geminal_send "F$_geminal_us${BUFFER//$'\n'/$_geminal_rs}" }
+        _geminal_info() {
+          [[ $PATH == $_geminal_path ]] && return
+          _geminal_path=$PATH
+          local rs=$_geminal_rs
+          _geminal_send "I$_geminal_us$HISTFILE$_geminal_us$PATH$_geminal_us${(pj:$rs:)${(k)aliases}}$_geminal_us${(pj:$rs:)${${(k)functions}:#_*}}$_geminal_us${(pj:$rs:)${(k)builtins}}$_geminal_us${(pj.:.)fpath}"
         }
         autoload -Uz add-zle-hook-widget add-zsh-hook
-        add-zle-hook-widget line-init _gridterm_line
-        add-zle-hook-widget line-pre-redraw _gridterm_line
-        add-zle-hook-widget line-finish _gridterm_finish
-        add-zsh-hook precmd _gridterm_info
-        _gridterm_prompt() { _gridterm_send "P$_gridterm_us$PWD" }
-        _gridterm_exec() { _gridterm_send "X$_gridterm_us${1//$'\n'/ }" }
-        add-zsh-hook precmd _gridterm_prompt
-        add-zsh-hook preexec _gridterm_exec
+        add-zle-hook-widget line-init _geminal_line
+        add-zle-hook-widget line-pre-redraw _geminal_line
+        add-zle-hook-widget line-finish _geminal_finish
+        add-zsh-hook precmd _geminal_info
+        _geminal_prompt() { _geminal_send "P$_geminal_us$PWD" }
+        _geminal_exec() { _geminal_send "X$_geminal_us${1//$'\n'/ }" }
+        add-zsh-hook precmd _geminal_prompt
+        add-zsh-hook preexec _geminal_exec
         """#,
         "capture.zsh": #"""
-        # GridTerm: prints the completions zsh would offer for a line, one per line: "match<TAB>description".
+        # Geminal: prints the completions zsh would offer for a line, one per line: "match<TAB>description".
         # usage: zsh -f capture.zsh <fpath, colon-separated> <dump file> <line>
         zmodload zsh/zpty || exit 1
         local cap_fpath=$1 cap_dump=$2 cap_line=$3
@@ -88,9 +88,9 @@ enum ShellIntegration {
         zpty -w z "fpath=( \${(s.:.)\$(<<<${(q)cap_fpath})} \$fpath ); source ${(q)0:A:h}/capture-inner.zsh ${(q)cap_dump}"
         repeat 8; do
           zpty -r z line
-          [[ $line == gridterm-ok* ]] && break
+          [[ $line == geminal-ok* ]] && break
         done
-        [[ $line == gridterm-ok* ]] || exit 2
+        [[ $line == geminal-ok* ]] || exit 2
         zpty -w z "$cap_line"$'\t'
         integer tog=0
         while zpty -r z; do :; done | while IFS= read -r line; do
@@ -108,9 +108,9 @@ enum ShellIntegration {
         bindkey '^M' undefined
         bindkey '^J' undefined
         bindkey '^I' complete-word
-        _gridterm_null() { echo -E - $'\0' }
-        compprefuncs=( _gridterm_null )
-        comppostfuncs=( _gridterm_null exit )
+        _geminal_null() { echo -E - $'\0' }
+        compprefuncs=( _geminal_null )
+        comppostfuncs=( _geminal_null exit )
         zstyle ':completion:*' list-grouped false
         zstyle ':completion:*' insert-tab false
         zstyle ':completion:*' list-separator ''
@@ -139,12 +139,12 @@ enum ShellIntegration {
             echo -E - "$IPREFIX$apre$hpre$__hits[$i]$dsuf$hsuf$asuf"$'\t'"$dscr"
           done
         }
-        echo gridterm-ok
+        echo geminal-ok
         """#,
     ]
 }
 
-/// The FIFO one shell writes to. GridTerm holds it open for reading and writing,
+/// The FIFO one shell writes to. Geminal holds it open for reading and writing,
 /// so the shell never blocks on it.
 final class ShellChannel {
     let path: String
@@ -154,7 +154,7 @@ final class ShellChannel {
     private var pending = Data()
 
     init?(id: String) {
-        path = NSTemporaryDirectory() + "gridterm-\(getpid())-\(id.prefix(8)).fifo"
+        path = NSTemporaryDirectory() + "geminal-\(getpid())-\(id.prefix(8)).fifo"
         unlink(path)
         guard mkfifo(path, 0o600) == 0 else { return nil }
         fd = open(path, O_RDWR | O_NONBLOCK)

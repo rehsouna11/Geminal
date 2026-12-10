@@ -164,7 +164,7 @@ final class ManDescriptions {
     private var cache: [String: String] = [:]
     private var missing = Set<String>()
     private var pending = Set<String>()
-    private let queue = DispatchQueue(label: "gridterm.man", qos: .utility)
+    private let queue = DispatchQueue(label: "geminal.man", qos: .utility)
 
     private static let builtins: [String: String] = [
         "cd": "Change the current directory", "pwd": "Print the current directory", "echo": "Write arguments to the output",

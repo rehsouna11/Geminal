@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Command specs
 
 /// What a command (or subcommand) accepts. Loaded from completions.json in the app,
-/// then ~/.config/gridterm/completions/*.json, which win.
+/// then ~/.config/geminal/completions/*.json, which win.
 final class CommandSpec {
     var description: String?
     var subcommands: [String: CommandSpec] = [:]
@@ -23,7 +23,7 @@ final class CommandSpec {
 }
 
 enum SpecLibrary {
-    static let userFolder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/gridterm/completions")
+    static let userFolder = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".config/geminal/completions")
     private(set) static var specs: [String: CommandSpec] = load()
 
     static func reload() { specs = load() }
@@ -52,7 +52,7 @@ enum Generators {
     static var onUpdate: (() -> Void)?
     private static var cache: [String: (time: Date, values: [String])] = [:]
     private static var running = Set<String>()
-    private static let queue = DispatchQueue(label: "gridterm.generators", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "geminal.generators", qos: .userInitiated, attributes: .concurrent)
 
     static let known: Set<String> = ["git-branches", "git-remotes", "git-tags", "git-changed", "npm-scripts", "make-targets",
                                      "ssh-hosts", "brew-installed", "docker-containers", "docker-images"]
@@ -160,7 +160,7 @@ enum ManOptions {
     static var onUpdate: (() -> Void)?
     private static var cache: [String: [(String, String)]] = [:]
     private static var pending = Set<String>()
-    private static let queue = DispatchQueue(label: "gridterm.manoptions", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "geminal.manoptions", qos: .userInitiated)
 
     static func options(for page: String) -> [(String, String)]? {
         if let c = cache[page] { return c }
@@ -245,7 +245,7 @@ enum ZshCompletions {
     static var fpath = ""
     private static var cache: [String: (time: Date, values: [(String, String)])] = [:]
     private static var running = Set<String>()
-    private static let queue = DispatchQueue(label: "gridterm.zsh", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "geminal.zsh", qos: .userInitiated, attributes: .concurrent)
 
     /// nil until the answer arrives.
     static func results(line: String, pwd: String) -> [(String, String)]? {
@@ -307,7 +307,7 @@ enum HelpOptions {
     static var onUpdate: (() -> Void)?
     private static var cache: [String: [(String, String)]] = [:]
     private static var pending = Set<String>()
-    private static let queue = DispatchQueue(label: "gridterm.help", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "geminal.help", qos: .userInitiated, attributes: .concurrent)
     /// Tools that must not be run just to read their help.
     private static let never: Set<String> = ["rm", "rmdir", "dd", "shutdown", "reboot", "halt", "sudo", "su", "login", "passwd",
         "kill", "killall", "pkill", "launchctl", "diskutil", "newfs_apfs", "yes", "cat", "tee", "open", "osascript", "say",
@@ -331,7 +331,7 @@ enum HelpOptions {
     }
 
     private static func run(_ exe: String) -> String {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("gridterm-help-" + UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("geminal-help-" + UUID().uuidString)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let p = Process()

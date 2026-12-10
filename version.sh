@@ -1,5 +1,5 @@
 #!/bin/sh
-# Versioning for GridTerm.
+# Versioning for Geminal.
 #
 #   ./version.sh                      show the version and the notes waiting under "Unreleased"
 #   ./version.sh patch|minor|major    release: turn "Unreleased" into the new version with today's date,
@@ -14,7 +14,7 @@ CURRENT=$(cat VERSION)
 unreleased() { awk '/^## /{inside = ($0 == "## Unreleased"); next} inside && /^- ./' CHANGELOG.md; }
 
 if [ -z "$1" ]; then
-  echo "GridTerm $CURRENT"
+  echo "Geminal $CURRENT"
   NOTES=$(unreleased)
   if [ -n "$NOTES" ]; then echo "Unreleased:"; echo "$NOTES"; else echo "Nothing under Unreleased yet."; fi
   exit 0
@@ -46,4 +46,4 @@ echo "$NEW" > VERSION
 git add VERSION CHANGELOG.md
 git commit -q -m "release: v$NEW"
 git tag "v$NEW"
-echo "Released GridTerm $NEW (tag v$NEW)."
+echo "Released Geminal $NEW (tag v$NEW)."

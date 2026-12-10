@@ -1,13 +1,13 @@
 import AppKit
 import SwiftTerm
 
-/// Settings. Test runs (GRIDTERM_SNAPSHOT) use their own store so they never touch the user's choices.
-let prefs: UserDefaults = ProcessInfo.processInfo.environment["GRIDTERM_SNAPSHOT"] == nil
-    ? .standard : UserDefaults(suiteName: "local.gridterm.test")!
+/// Settings. Test runs (GEMINAL_SNAPSHOT) use their own store so they never touch the user's choices.
+let prefs: UserDefaults = ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] == nil
+    ? .standard : UserDefaults(suiteName: "local.geminal.test")!
 
 extension NSPasteboard.PasteboardType {
     /// A terminal being dragged between the sidebar and the grid.
-    static let gridPane = NSPasteboard.PasteboardType("local.gridterm.pane")
+    static let gridPane = NSPasteboard.PasteboardType("local.geminal.pane")
 }
 
 func iconButton(_ symbol: String, _ tip: String, _ target: AnyObject, _ action: Selector) -> NSButton {
@@ -484,7 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var autocompleteItem: NSMenuItem?
     private lazy var settingsWindow = SettingsWindow()
     private var terminating = false
-    private let snapshotMode = ProcessInfo.processInfo.environment["GRIDTERM_SNAPSHOT"] != nil
+    private let snapshotMode = ProcessInfo.processInfo.environment["GEMINAL_SNAPSHOT"] != nil
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         ShellIntegration.install()
@@ -501,7 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMenu()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "GridTerm"
+        window.title = "Geminal"
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
 
@@ -523,30 +523,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         container.onDrop = { [weak self] id, index in if let self, let p = self.pane(id) { self.tile(p, at: index) } }
 
         let env = ProcessInfo.processInfo.environment
-        let saved = env["GRIDTERM_THEME"] ?? prefs.string(forKey: "theme")
+        let saved = env["GEMINAL_THEME"] ?? prefs.string(forKey: "theme")
         applyTheme(library.all.first { $0.id == saved || $0.name == saved } ?? theme)
 
         window.makeKeyAndOrderFront(nil)
         focus = window.observe(\.firstResponder) { [weak self] _, _ in self?.markActive() }
-        if !snapshotMode || env["GRIDTERM_RESTORE"] != nil, Settings.restoreSession, restoreSession() {} else { addPane() }
+        if !snapshotMode || env["GEMINAL_RESTORE"] != nil, Settings.restoreSession, restoreSession() {} else { addPane() }
         NSApp.activate(ignoringOtherApps: true)
         AppVersion.announceIfUpdated()
 
-        // Test hook: GRIDTERM_SNAPSHOT=/path.png saves a picture of the window after launch.
-        if let path = env["GRIDTERM_SNAPSHOT"] {
-            let tabs = Int(env["GRIDTERM_TABS"] ?? "") ?? 4, inGrid = Int(env["GRIDTERM_TILED"] ?? "") ?? 2
+        // Test hook: GEMINAL_SNAPSHOT=/path.png saves a picture of the window after launch.
+        if let path = env["GEMINAL_SNAPSHOT"] {
+            let tabs = Int(env["GEMINAL_TABS"] ?? "") ?? 4, inGrid = Int(env["GEMINAL_TILED"] ?? "") ?? 2
             for _ in 1..<tabs { _ = makePane() }
             tiled = Array(sessions.prefix(inGrid))
-            if let id = env["GRIDTERM_LAYOUT"] { prefs.set(id, forKey: "layout.\(inGrid)") }
+            if let id = env["GEMINAL_LAYOUT"] { prefs.set(id, forKey: "layout.\(inGrid)") }
             relayout(focus: tiled.first)
-            if let fake = env["GRIDTERM_FAKE_LINE"] {
+            if let fake = env["GEMINAL_FAKE_LINE"] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                     self.tiled.first?.receive("L\u{1f}\(fake.count)\u{1f}\(NSHomeDirectory())\u{1f}\(fake)")
                 }
             }
-            if env["GRIDTERM_SETTINGS"] != nil { showSettings() }
+            if env["GEMINAL_SETTINGS"] != nil { showSettings() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-                let shown = env["GRIDTERM_SETTINGS"] != nil ? self.settingsWindow.window! : self.window!
+                let shown = env["GEMINAL_SETTINGS"] != nil ? self.settingsWindow.window! : self.window!
                 let v = shown.contentView!.superview!
                 let scale = shown.backingScaleFactor
                 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(v.bounds.width * scale), pixelsHigh: Int(v.bounds.height * scale),
@@ -810,12 +810,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             main.addItem(item)
             return m
         }
-        let appMenu = menu("GridTerm")
-        appMenu.addItem(withTitle: "About GridTerm", action: #selector(showAbout), keyEquivalent: "").target = self
+        let appMenu = menu("Geminal")
+        appMenu.addItem(withTitle: "About Geminal", action: #selector(showAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Quit GridTerm", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Geminal", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         let edit = menu("Edit")
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
